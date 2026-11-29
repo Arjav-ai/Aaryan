@@ -53,14 +53,14 @@ const pc = t => t.includes('90%+') ? 90 : (t.includes('<1%') ? 0 : parseInt(t.ma
   const idx = upcoming.indexOf(withPlayers);
   await p.locator('.mrow[data-open]').nth(idx).click(); await p.waitForSelector('.srow');
   ok('tapping a match opens its page (back button, crests, two views)', await p.locator('[data-back]').isVisible() && (await p.locator('.dhead img.crest, .dhead .crest').count())===2 && (await p.locator('button[data-mv]').count())===2);
-  ok('match page: list filters are gone, stat chips are inside the page', !(await p.locator('.controls').isVisible()) && (await p.locator('#list [data-stat]').count())===5);
+  ok('match page: list filters are gone, stat chips are inside the page', !(await p.locator('.controls').isVisible()) && (await p.locator('#list [data-stat]').count())===DATA.stats.length+1);
   const plist = DATA.players.filter(x=>x.game===withPlayers.id);
   const cardsN = await p.locator('#list article.card .name').count() - 1;  // first .card is the match header (no .name)
   const names = await p.locator('#list article.card .name').allInnerTexts();
   ok(`shows every player for this match (${plist.length})`, names.length===plist.length, `${names.length}`);
   const teamsWithPlayers = new Set(plist.map(x=>x.team)).size;
   ok(`each team with players has its own crest heading (${teamsWithPlayers})`, (await p.locator('h3.tg').count())===teamsWithPlayers, String(await p.locator('h3.tg').count()));
-  const rowsSh = await p.locator('.srow').count(); ok('each player shows all 4 stats', rowsSh===plist.length*4, `${rowsSh}`);
+  const rowsSh = await p.locator('.srow').count(); const nStatRows = plist.reduce((a,x)=>a+Object.keys(x.stats).length,0); ok('each player shows a row for each stat he has', rowsSh===nStatRows, `${rowsSh} vs ${nStatRows}`);
   ok('every prop row shows its last 5 games and how many beat the line', (await p.locator('.srow .srl5').count())===rowsSh && (await p.locator('.srow .srl5 b').count())===rowsSh*5, `${await p.locator('.srow .srl5').count()} rows, ${await p.locator('.srow .srl5 b').count()} values`);
   { const r = await p.evaluate(()=>{ const row=document.querySelector('.srow'); return { name: row.closest('article.card').querySelector('.name').textContent, label: row.querySelector('.slabel').textContent, vals: [...row.querySelectorAll('.srl5 b')].map(x=>+x.textContent) }; });
     const key = {Shots:'shots','Shots on target':'sot',Goals:'goals',Assists:'assists'}[r.label]; const want = plist.find(x=>x.name===r.name).stats[key].last5;
@@ -68,7 +68,7 @@ const pc = t => t.includes('90%+') ? 90 : (t.includes('<1%') ? 0 : parseInt(t.ma
   await p.click(`#list [data-mt=home]`); const nh = await p.locator('#list article.card .name').count(); ok('team filter: home only', nh===plist.filter(x=>x.home).length, String(nh));
   await p.click(`#list [data-mt=away]`); const na = await p.locator('#list article.card .name').count(); ok('team filter: away only', na===plist.filter(x=>!x.home).length, String(na));
   await p.click(`#list [data-mt=all]`);
-  await p.click('#list [data-stat=shots]'); ok('stat filter inside the match: Shots only', (await p.locator('.srow').count())===plist.length && (await p.locator('.slabel').allInnerTexts()).every(t=>/shots$/i.test(t)||/^SHOTS$/i.test(t)), String(await p.locator('.srow').count()));
+  await p.click('#list [data-stat=shots]'); ok('stat filter inside the match: Shots only', (await p.locator('.srow').count())===plist.filter(x=>x.stats.shots).length && (await p.locator('.slabel').allInnerTexts()).every(t=>/shots$/i.test(t)||/^SHOTS$/i.test(t)), String(await p.locator('.srow').count()));
   await p.click('#list [data-stat=all]');
   // type a line + odds on a player inside the match
   const srow = p.locator('.srow').first(); await srow.locator('[data-field=line]').fill('1.5'); await srow.locator('[data-field=odds]').fill('2.4'); await p.waitForTimeout(200);
@@ -142,7 +142,7 @@ const pc = t => t.includes('90%+') ? 90 : (t.includes('<1%') ? 0 : parseInt(t.ma
 
   // ---------- football props on the Most probable tab ----------
   await p.click('button[data-tab=probable]'); await p.waitForSelector('article.card .pct');
-  const labs = await p.locator('#stat-chips .chip').allInnerTexts(); ok('football stat chips', labs.join(',')==='All,Shots,Shots on target,Goals,Assists', labs.join(','));
+  const labs = await p.locator('#stat-chips .chip').allInnerTexts(); ok('football stat chips', labs.join(',')==='All,'+DATA.stats.map(s=>DATA.labels[s]).join(','), labs.join(','));
   for (const [stat,label] of [['shots','Shots'],['sot','Shots on target'],['goals','Goals'],['assists','Assists']]) { await p.click(`#stat-chips [data-stat=${stat}]`); const m=await p.locator('article.card .meta').allInnerTexts(); ok(`football ${label} filter`, m.length>0 && m.every(x=>x.startsWith(label)), m[0]); }
   await p.click('#stat-chips [data-stat=all]');
   await p.fill('#min','1.5'); await p.waitForTimeout(1000);

@@ -181,3 +181,12 @@ Every prop row has three boxes: Line offered, Over odds, Under odds. Type what t
 - While a game is in play, its live card lists every player's prop with what he has done so far. `live.py` adds, for games in play, how much of the game is gone (`f`) and each player's box-score numbers (NBA, NFL, college, soccer), checked against final scores.
 - The page updates the pre-game expectation with a Gamma-Poisson update: the rest of the game is negative binomial with size `r + w*cur` and mean `mu*(1-f)*(r+w*cur)/(r+w*mu*f)`. `w` says how much a count so far tells you (1 for shots, rebounds, goals; 0.25 for basketball points and 0.07-0.08 for yards because they come in lumps). The weights are judgement. **Live props are not tested on past games** (no in-play history is stored) and cannot see foul trouble, injuries or a blowout.
 - Needs fresh box scores: start *Keep scores live* (about 2 minutes between updates). Test: `tests/e2e/liveprops.test.js`.
+
+## More props and free odds
+
+- **Free odds:** ESPN's scoreboards carry DraftKings' game odds. `odds.py` adds a `book` (moneyline, spread, total; draw for soccer; decimal) to every upcoming game, and `live.py` refreshes it for games not started. The page shows them as grey placeholders in the game-bet boxes, uses the book's handicap/total line by default, works out the edge, and lists the biggest gaps in Best bets ("Free odds: model vs DraftKings"). Typing your own odds overrides them. **There is no free source of player-prop prices**; those still need typing. Tests: `tests/e2e/book.test.js`.
+- **NBA:** pts+reb+ast, pts+reb, pts+ast, reb+ast, steals, blocks, turnovers (each has its own model). Walk-forward log-loss beats the last-10-average guess on all seven.
+- **Football (soccer):** goals+assists, fouls committed, fouls won, yellow card, goalkeeper saves.
+- **NFL / college:** pass attempts, rush attempts, rush+receiving yards, anytime touchdown (rush or catch; role average weighted 8 games). Interceptions dropped: worse than the league average.
+- **Tennis:** total sets and "to win at least one set" (best-of-three), logistic-corrected (3 sets predicted 47%, 37% happened).
+- Checks: `tests/props_check.py` (combined stats near the sum of their parts, saves only for keepers, ...). A full refresh now takes about 8-10 minutes because of the extra models.

@@ -24,7 +24,8 @@ ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
 OUT = Path("data/predictions.json")
 # ESPN abbreviation -> Basketball-Reference abbreviation (only the ones that differ)
 ESPN_TO_BBR = {"BKN": "BRK", "CHA": "CHO", "GS": "GSW", "NO": "NOP", "NY": "NYK", "PHX": "PHO", "SA": "SAS", "UTAH": "UTA", "WSH": "WAS"}
-STAT_LABEL = {"pts": "Points", "reb": "Rebounds", "ast": "Assists", "fg3": "Threes"}
+STAT_LABEL = {"pts": "Points", "reb": "Rebounds", "ast": "Assists", "fg3": "Threes", "pra": "Pts + reb + ast", "pr": "Pts + reb", "pa": "Pts + ast", "ra": "Reb + ast",
+              "stl": "Steals", "blk": "Blocks", "tov": "Turnovers"}
 
 
 def norm(name: str) -> str:
@@ -162,7 +163,7 @@ def main():
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"),
         "data_through": str(last_date.date()),
         "games": [{**g, "home_name": names[g["home"]], "away_name": names[g["away"]]} for g in games],
-        "labels": STAT_LABEL,
+        "labels": STAT_LABEL, "stats": STATS,
         "players": sorted(players.values(), key=lambda p: (p["game"], p["team"], -p["minutes"])),
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)

@@ -35,6 +35,7 @@ def load_player_games() -> pd.DataFrame:
         """SELECT p.*, g.date, g.season, g.home_team, g.away_team
            FROM player_games p JOIN games g USING (game_id) ORDER BY g.date, p.game_id""", conn)
     df["date"] = pd.to_datetime(df["date"])
+    df["pra"], df["pr"], df["pa"], df["ra"] = df.pts + df.reb + df.ast, df.pts + df.reb, df.pts + df.ast, df.reb + df.ast   # combined props
     df["opp"] = df.apply(lambda r: r.away_team if r.is_home else r.home_team, axis=1)
     return df
 

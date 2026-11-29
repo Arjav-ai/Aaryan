@@ -17,9 +17,9 @@ from . import espn
 from . import us_model as M
 from .us_ingest import LEAGUES
 
-TAG = {"pass_yds": "Quarterback", "pass_td": "Quarterback", "rush_yds": "Ball carrier", "rec_yds": "Receiver", "rec": "Receiver"}
+TAG = {"pass_yds": "Quarterback", "pass_td": "Quarterback", "pass_att": "Quarterback", "rush_yds": "Ball carrier", "rush_att": "Ball carrier", "rec_yds": "Receiver", "rec": "Receiver", "rr_yds": "Ball carrier", "td": "Ball carrier"}
 # how many players per team are offered for each kind of prop
-TOP = {"pass_yds": 1, "rush_yds": 4, "rec_yds": 6}
+TOP = {"pass_yds": 1, "rush_yds": 4, "rec_yds": 6, "td": 8}
 
 
 def norm(s: str) -> str:
@@ -105,7 +105,7 @@ def main(league: str):
             for pid in chosen:
                 stats = {}
                 for stat, mu in cur[pid].items():
-                    if stat == "pass_td" and "pass_yds" not in cur[pid]:
+                    if stat in ("pass_td", "pass_att") and "pass_yds" not in cur[pid]:
                         continue
                     arr = pj.series[stat][pid]; arr = arr[arr[:, 0] < asof]
                     vals = [int(v) for v in arr[:, 1]]

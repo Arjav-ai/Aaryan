@@ -22,12 +22,12 @@ def build(days: int = DAYS) -> dict:
     games = pd.read_sql_query("""SELECT g.game_id, g.date, g.home_pts, g.away_pts, hp.team AS home, ap.team AS away FROM games g
         JOIN (SELECT DISTINCT game_id, team FROM player_games WHERE is_home = 1) hp USING (game_id)
         JOIN (SELECT DISTINCT game_id, team FROM player_games WHERE is_home = 0) ap USING (game_id) WHERE g.date >= ?""", conn, params=(since,))
-    pl = pd.read_sql_query("SELECT p.game_id, p.player, p.pts, p.reb, p.ast, p.fg3 FROM player_games p JOIN games g USING (game_id) WHERE g.date >= ?", conn, params=(since,))
+    pl = pd.read_sql_query("SELECT p.game_id, p.player, p.pts, p.reb, p.ast, p.fg3, p.stl, p.blk, p.tov FROM player_games p JOIN games g USING (game_id) WHERE g.date >= ?", conn, params=(since,))
     by_game = {k: g for k, g in pl.groupby("game_id")}
     for r in games.itertuples(index=False):
         p = by_game.get(r.game_id)
         nba.append({"key": f"{r.date}|{r.home}", "home": r.home, "away": r.away, "home_pts": int(r.home_pts), "away_pts": int(r.away_pts),
-                    "players": {x.player: [int(x.pts), int(x.reb), int(x.ast), int(x.fg3)] for x in p.itertuples()} if p is not None else {}})
+                    "players": {x.player: [int(x.pts), int(x.reb), int(x.ast), int(x.fg3), int(x.pts + x.reb + x.ast), int(x.pts + x.reb), int(x.pts + x.ast), int(x.reb + x.ast), int(x.stl), int(x.blk), int(x.tov)] for x in p.itertuples()} if p is not None else {}})
     fb = []
     ms = pd.read_sql_query("SELECT match_id, date, home, away, home_goals, away_goals FROM soccer_matches WHERE date >= ?", conn, params=(since,))
     fp = pd.read_sql_query("SELECT match_id, player, shots, sot, goals, assists FROM soccer_player_games WHERE date >= ?", conn, params=(since,))
@@ -37,13 +37,14 @@ def build(days: int = DAYS) -> dict:
         fb.append({"key": str(r.match_id), "home": r.home, "away": r.away, "home_goals": int(r.home_goals), "away_goals": int(r.away_goals),
                    "players": {x.player: [int(x.shots), int(x.sot), int(x.goals), int(x.assists)] for x in p.itertuples()} if p is not None else {}})
     out = {"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"), "days": days,
-           "nba_stats": ["pts", "reb", "ast", "fg3"], "football_stats": ["shots", "sot", "goals", "assists"], "nba": nba, "football": fb}
+           "nba_stats": ["pts", "reb", "ast", "fg3", "pra", "pr", "pa", "ra", "stl", "blk", "tov"], "football_stats": ["shots", "sot", "goals", "assists"], "nba": nba, "football": fb}
     from .us_model import STAT_ORDER
     out["nfl_stats"] = out["cfb_stats"] = STAT_ORDER
     for lg, d in (("nfl", days), ("cfb", 12)):        # college has many more games, so fewer days keep the file small
         since_lg = (pd.Timestamp.today().normalize() - pd.Timedelta(days=d)).date().isoformat()
         gs = pd.read_sql_query("SELECT game_id, date, home_abbr, away_abbr, home_pts, away_pts FROM us_games WHERE league=? AND date >= ?", conn, params=(lg, since_lg))
-        ps = pd.read_sql_query("SELECT game_id, player, " + ", ".join(STAT_ORDER) + " FROM us_player_games WHERE league=? AND date >= ?", conn, params=(lg, since_lg))
+        from .us_model import derive
+        ps = derive(pd.read_sql_query("SELECT * FROM us_player_games WHERE league=? AND date >= ?", conn, params=(lg, since_lg)))
         pby = {k: g for k, g in ps.groupby("game_id")}
         rows = []
         for r in gs.itertuples(index=False):

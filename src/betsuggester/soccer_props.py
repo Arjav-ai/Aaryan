@@ -7,9 +7,10 @@ import pandas as pd
 from .db import connect
 from .model import fit_calibrated
 
-STATS = ["shots", "sot", "goals", "assists"]
-LABELS = {"shots": "Shots", "sot": "Shots on target", "goals": "Goals", "assists": "Assists"}
-LINES = {"shots": [0.5, 1.5, 2.5], "sot": [0.5, 1.5], "goals": [0.5], "assists": [0.5]}
+STATS = ["shots", "sot", "goals", "assists", "ga", "fouls", "fouled", "yellow", "saves"]
+LABELS = {"shots": "Shots", "sot": "Shots on target", "goals": "Goals", "assists": "Assists", "ga": "Goals + assists", "fouls": "Fouls committed",
+          "fouled": "Fouls won", "yellow": "Yellow card", "saves": "Saves (keepers)"}
+LINES = {"shots": [0.5, 1.5, 2.5], "sot": [0.5, 1.5], "goals": [0.5], "assists": [0.5], "ga": [0.5], "fouls": [0.5, 1.5, 2.5], "fouled": [0.5, 1.5, 2.5], "yellow": [0.5], "saves": [1.5, 2.5, 3.5]}
 FEATURES = ["stat_avg5", "stat_avg10", "stat_career_avg", "games_prior", "start_rate5", "start_rate10", "pos_code",
             "is_home", "team_gf10", "opp_ga10", "opp_allowed15", "rest_days"]
 
@@ -35,6 +36,7 @@ def load_player_games() -> pd.DataFrame:
     df["team_goals"] = np.where(df.is_home == 1, df.home_goals, df.away_goals)
     df["opp_goals"] = np.where(df.is_home == 1, df.away_goals, df.home_goals)
     df["pos_c"] = df["pos"].map(pos_code)
+    df["ga"] = df["goals"] + df["assists"]
     return df
 
 
@@ -69,9 +71,14 @@ def add_features(df: pd.DataFrame, stat: str) -> pd.DataFrame:
 REQUIRED = [f for f in FEATURES if f not in ("team_gf10", "opp_ga10", "opp_allowed15")]
 
 
+def regulars(df, stat):
+    """Players who realistically get a prop: regular starters, outfield players (goalkeepers only for saves)."""
+    pos = (df.pos_code == 0) if stat == "saves" else (df.pos_code > 0)
+    return df[(df.games_prior >= 5) & pos & (df.start_rate10 >= 0.5)]
+
+
 def prepare(stat):
-    df = add_features(load_player_games(), stat).dropna(subset=REQUIRED)
-    return df[(df.games_prior >= 5) & (df.pos_code > 0) & (df.start_rate10 >= 0.5)]   # outfield regulars
+    return regulars(add_features(load_player_games(), stat).dropna(subset=REQUIRED), stat)
 
 
 def backtest(split, stat, df=None, quiet=False):

@@ -109,8 +109,8 @@ def match_stats(hA, hB, best_of):
     return pw, tg, math.sqrt(max(tg2 - tg * tg, 1e-9)), mg, math.sqrt(max(mg2 - mg * mg, 1e-9))
 
 
-def for_win_prob(p, h0, best_of):
-    """Find hold rates (h0 + d, h0 - d) so player A wins with chance p. -> match_stats at that point."""
+def _solve(p, h0, best_of):
+    """Hold rates (h0 + d, h0 - d) at which player A wins the match with chance p."""
     lo, hi = -0.3, 0.3
     p = min(max(p, 0.01), 0.99)
     for _ in range(22):
@@ -118,7 +118,52 @@ def for_win_prob(p, h0, best_of):
         pw = match_stats(round(min(max(h0 + mid, 0.3), 0.97), 5), round(min(max(h0 - mid, 0.3), 0.97), 5), best_of)[0]
         lo, hi = (mid, hi) if pw < p else (lo, mid)
     d = (lo + hi) / 2
-    return match_stats(round(min(max(h0 + d, 0.3), 0.97), 5), round(min(max(h0 - d, 0.3), 0.97), 5), best_of)
+    return round(min(max(h0 + d, 0.3), 0.97), 5), round(min(max(h0 - d, 0.3), 0.97), 5)
+
+
+def for_win_prob(p, h0, best_of):
+    """Find hold rates (h0 + d, h0 - d) so player A wins with chance p. -> match_stats at that point."""
+    hA, hB = _solve(p, h0, best_of)
+    return match_stats(hA, hB, best_of)
+
+
+@lru_cache(maxsize=20000)
+def sets_dist(hA, hB, best_of):
+    """{(setsA, setsB): probability} for the finished match."""
+    ptb = 0.5 + 0.5 * ((hA - (1 - hB)) / 2.0)
+    need = best_of // 2 + 1
+    state = {(0, 0, 0): 1.0}
+    for _ in range(best_of):
+        nxt = {}
+        for (sa, sb, first), pr in state.items():
+            if sa == need or sb == need:
+                nxt[(sa, sb, first)] = nxt.get((sa, sb, first), 0.0) + pr; continue
+            for (a, b), q in _set_dist(hA, hB, first, ptb).items():
+                key = (sa + (a > b), sb + (b > a), (first + a + b) % 2)
+                nxt[key] = nxt.get(key, 0.0) + pr * q
+        state = nxt
+    out = {}
+    for (sa, sb, _), pr in state.items():
+        out[(sa, sb)] = out.get((sa, sb), 0.0) + pr
+    return out
+
+
+# The simulation makes matches too competitive (it said 3 sets 47% of the time; 37% happened). A logistic correction a + b*logit(p),
+# fitted on 2025 matches and checked on 2026 (predicted 36.8% vs 37.3% happened for the men, 34.7% vs 35.1% for the women). Best-of-three only.
+SET_FIX = {"atp": {"over": (-0.458, 0.914), "set": (-0.128, 0.849)}, "wta": {"over": (-0.514, 1.061), "set": (-0.198, 0.871)}}
+
+
+def set_markets(p, tour, best_of):
+    """Set-based chances for player 1 (A): chance of more than N sets in total, and of each player winning at least one set."""
+    key = best_of if (tour, best_of) in TOTAL_FIX else 3
+    hA, hB = _solve(round(float(p) * 100) / 100, HOLD[tour], key)
+    d = sets_dist(hA, hB, key)
+    line = 2.5 if key == 3 else 3.5
+    over = sum(v for (sa, sb), v in d.items() if sa + sb > line)
+    fix = lambda p, ab: 1 / (1 + math.exp(-(ab[0] + ab[1] * math.log(min(max(p, 1e-4), 1 - 1e-4) / (1 - min(max(p, 1e-4), 1 - 1e-4))))))
+    return {"line": line, "p_over": round(fix(over, SET_FIX[tour]["over"]), 4),
+            "p_set_home": round(fix(sum(v for (sa, sb), v in d.items() if sa >= 1), SET_FIX[tour]["set"]), 4),
+            "p_set_away": round(fix(sum(v for (sa, sb), v in d.items() if sb >= 1), SET_FIX[tour]["set"]), 4)}
 
 
 # Corrections found in tennis_backtest.py (fitted on 2025 matches, checked on 2026): the simulation runs high on total games and the

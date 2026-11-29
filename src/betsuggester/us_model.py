@@ -14,22 +14,35 @@ from scipy import stats
 from .db import connect
 from .nba_game_model import GameModel
 
-STATS = {"pass_yds": "Passing yards", "pass_td": "Passing TDs", "rush_yds": "Rushing yards", "rec_yds": "Receiving yards", "rec": "Receptions"}
+STATS = {"pass_yds": "Passing yards", "pass_td": "Passing TDs", "pass_att": "Pass attempts", "rush_yds": "Rushing yards", "rush_att": "Rush attempts",
+         "rec_yds": "Receiving yards", "rec": "Receptions", "rr_yds": "Rush + receiving yards", "td": "Anytime touchdown (rush or catch)"}
 STAT_ORDER = list(STATS)
 # role column and the minimum usage in a game for it to count as "he had that role"
 ROLE_CFB = {"rec_yds": ("rec", 2), "rec": ("rec", 2)}      # college box scores have no "targets" column
-ROLE = {"pass_yds": ("pass_att", 8), "pass_td": ("pass_att", 8), "rush_yds": ("rush_att", 4), "rec_yds": ("targets", 2), "rec": ("targets", 2)}
+ROLE = {"pass_yds": ("pass_att", 8), "pass_td": ("pass_att", 8), "pass_att": ("pass_att", 8), "rush_yds": ("rush_att", 4), "rush_att": ("rush_att", 4),
+        "rec_yds": ("targets", 2), "rec": ("targets", 2), "rr_yds": ("touch", 5), "td": ("touch", 5)}
 # which team-level total of the OPPOSING side measures how generous the defence is for this stat
-ALLOWED = {"pass_yds": "pass_yds", "pass_td": "pass_td", "rush_yds": "rush_yds", "rec_yds": "pass_yds", "rec": "pass_yds"}
+ALLOWED = {"pass_yds": "pass_yds", "pass_td": "pass_td", "pass_att": "pass_yds", "rush_yds": "rush_yds", "rush_att": "rush_yds", "rec_yds": "pass_yds", "rec": "pass_yds",
+           "rr_yds": "rush_yds", "td": "td"}
 # tuned in us_backtest.py
+PRIOR_N = {"td": 8.0}          # touchdowns are rare and streaky: lean harder on the role average (tested: beats the flat average only with this)
 DEFAULTS = {"half": 0.8, "recent": 8, "prior_n": 2.0, "opp_k": 4.0, "opp_pow": 0.5}
 # dispersion per stat, fitted in us_backtest.py (walk-forward, NFL 2026 weeks 5+ and college 2026 weeks 5+)
-ALPHA = {"nfl": {"pass_yds": 0.12, "pass_td": 0.05, "rush_yds": 0.38, "rec_yds": 0.69, "rec": 0.05},
-         "cfb": {"pass_yds": 0.19, "pass_td": 0.05, "rush_yds": 0.69, "rec_yds": 0.43, "rec": 0.05}}
+ALPHA = {"nfl": {"pass_yds": 0.12, "pass_td": 0.05, "pass_att": 0.05, "rush_yds": 0.38, "rush_att": 0.08, "rec_yds": 0.69, "rec": 0.05, "rr_yds": 0.27, "td": 0.05},
+         "cfb": {"pass_yds": 0.19, "pass_td": 0.05, "pass_att": 0.07, "rush_yds": 0.69, "rush_att": 0.10, "rec_yds": 0.43, "rec": 0.05, "rr_yds": 0.55, "td": 0.10}}
 SD_MARGIN = {"nfl": 12.8, "cfb": 16.5}     # measured residual spread (12.3 / 15.8), widened a little for overconfidence at 55-70%
 SD_TOTAL = {"nfl": 13.8, "cfb": 16.7}
 # team-rating settings tuned in us_backtest.py (ridge strength, half-life of old games in days)
 GAME_FIT = {"nfl": {"ridge": 2.0, "half_life": 240}, "cfb": {"ridge": 0.5, "half_life": 120}}
+
+
+def derive(p: pd.DataFrame) -> pd.DataFrame:
+    """Combined stats: touchdowns (rush + catch), rush + receiving yards, and 'touches' (carries + catches) used to decide who is in the role."""
+    p = p.copy()
+    p["td"] = p.rush_td + p.rec_td
+    p["rr_yds"] = p.rush_yds + p.rec_yds
+    p["touch"] = p.rush_att + p.rec
+    return p
 
 
 def load(league: str):
@@ -37,7 +50,7 @@ def load(league: str):
     g = pd.read_sql_query("SELECT * FROM us_games WHERE league=? ORDER BY date, game_id", conn, params=(league,))
     p = pd.read_sql_query("SELECT * FROM us_player_games WHERE league=? ORDER BY date, game_id", conn, params=(league,))
     g["date"] = pd.to_datetime(g["date"]); p["date"] = pd.to_datetime(p["date"])
-    return g, p
+    return g, derive(p)
 
 
 class Projector:
@@ -48,7 +61,7 @@ class Projector:
         self.role = {**ROLE, **(ROLE_CFB if league == "cfb" else {})}
         self.games = games
         # opponent-allowed totals per (team, game): what the team's defence conceded in each category
-        tot = players.groupby(["game_id", "team_id"])[["pass_yds", "pass_td", "rush_yds"]].sum().reset_index()
+        tot = players.groupby(["game_id", "team_id"])[["pass_yds", "pass_td", "rush_yds", "td"]].sum().reset_index()
         meta = games[["game_id", "date", "home_id", "away_id"]]
         tot = tot.merge(meta, on="game_id")
         tot["def_team"] = np.where(tot.team_id == tot.home_id, tot.away_id, tot.home_id)   # the side that conceded these numbers
@@ -62,7 +75,7 @@ class Projector:
             use = players[players[rc] >= thr]
             self.series[stat] = {pid: d.sort_values("date")[["date", stat, "team_id"]].to_numpy() for pid, d in use.groupby("player_id")}
         self.lg = {stat: float(players.loc[players[self.role[stat][0]] >= self.role[stat][1], stat].mean()) for stat in STATS}
-        self.lg_allowed = {c: float(tot[c].mean()) for c in ("pass_yds", "pass_td", "rush_yds")}
+        self.lg_allowed = {c: float(tot[c].mean()) for c in ("pass_yds", "pass_td", "rush_yds", "td")}
 
     def opp_factor(self, stat, opp_id, date):
         c = ALLOWED[stat]; d = self.conceded.get(opp_id)
@@ -91,7 +104,8 @@ class Projector:
         w = self.k["half"] ** np.arange(len(last))[::-1]
         base = float((last[:, 1].astype(float) * w).sum() / w.sum())
         n = len(last)
-        mu = (n * base + self.k["prior_n"] * self.lg[stat]) / (n + self.k["prior_n"])
+        pn = PRIOR_N.get(stat, self.k["prior_n"])
+        mu = (n * base + pn * self.lg[stat]) / (n + pn)
         return mu * self.opp_factor(stat, opp_id, date), n
 
 

@@ -18,7 +18,8 @@ OUT = Path("data/scorecard.json")
 LOG = Path("data/prediction_log.json")
 BINS = [(0, .3), (.3, .45), (.45, .55), (.55, .7), (.7, 1.01)]
 NAMES = {"nba": "NBA", "nfl": "NFL", "cfb": "College football", "tennis": "Tennis", "football": "Football (soccer)"}
-STAT_NAMES = {"pts": "Points", "reb": "Rebounds", "ast": "Assists", "fg3": "Threes", "shots": "Shots", "sot": "Shots on target", "goals": "Goals", "assists": "Assists",
+STAT_NAMES = {"pass_att": "Pass attempts", "rush_att": "Rush attempts", "rr_yds": "Rush + receiving yards", "td": "Anytime touchdown",
+              "pts": "Points", "reb": "Rebounds", "ast": "Assists", "fg3": "Threes", "pra": "Pts + reb + ast", "pr": "Pts + reb", "pa": "Pts + ast", "ra": "Reb + ast", "stl": "Steals", "blk": "Blocks", "tov": "Turnovers", "shots": "Shots", "sot": "Shots on target", "goals": "Goals", "assists": "Assists",
               "pass_yds": "Passing yards", "pass_td": "Passing TDs", "rush_yds": "Rushing yards", "rec_yds": "Receiving yards", "rec": "Receptions"}
 
 # Headline results of the walk-forward tests (on games the models had not seen), as written in the README and the page.
@@ -57,19 +58,20 @@ def results_index(conn):
     # NBA: date|home code
     g = pd.read_sql_query("""SELECT g.game_id, g.date, g.home_pts, g.away_pts, hp.team AS home FROM games g
         JOIN (SELECT DISTINCT game_id, team FROM player_games WHERE is_home = 1) hp USING (game_id)""", conn)
-    pl = pd.read_sql_query("SELECT game_id, player, pts, reb, ast, fg3 FROM player_games", conn)
+    pl = pd.read_sql_query("SELECT game_id, player, pts, reb, ast, fg3, stl, blk, tov FROM player_games", conn)
     by = {k: x for k, x in pl.groupby("game_id")}
     for r in g.itertuples(index=False):
         p = by.get(r.game_id)
-        idx[f"nba:{r.date}|{r.home}"] = {"hp": r.home_pts, "ap": r.away_pts, "players": {x.player: {"pts": x.pts, "reb": x.reb, "ast": x.ast, "fg3": x.fg3} for x in p.itertuples()} if p is not None else {}}
+        idx[f"nba:{r.date}|{r.home}"] = {"hp": r.home_pts, "ap": r.away_pts, "players": {x.player: {"pts": x.pts, "reb": x.reb, "ast": x.ast, "fg3": x.fg3, "pra": x.pts + x.reb + x.ast, "pr": x.pts + x.reb, "pa": x.pts + x.ast, "ra": x.reb + x.ast, "stl": x.stl, "blk": x.blk, "tov": x.tov} for x in p.itertuples()} if p is not None else {}}
     # US football
     for lg in ("nfl", "cfb"):
         g = pd.read_sql_query("SELECT game_id, home_pts, away_pts FROM us_games WHERE league=?", conn, params=(lg,))
-        pl = pd.read_sql_query("SELECT game_id, player, pass_yds, pass_td, rush_yds, rec_yds, rec FROM us_player_games WHERE league=?", conn, params=(lg,))
+        from .us_model import derive, STAT_ORDER
+        pl = derive(pd.read_sql_query("SELECT * FROM us_player_games WHERE league=?", conn, params=(lg,)))
         by = {k: x for k, x in pl.groupby("game_id")}
         for r in g.itertuples(index=False):
             p = by.get(r.game_id)
-            idx[f"{lg}:{r.game_id}"] = {"hp": r.home_pts, "ap": r.away_pts, "players": {x.player: {s: getattr(x, s) for s in ("pass_yds", "pass_td", "rush_yds", "rec_yds", "rec")} for x in p.itertuples()} if p is not None else {}}
+            idx[f"{lg}:{r.game_id}"] = {"hp": r.home_pts, "ap": r.away_pts, "players": {x.player: {s: getattr(x, s) for s in STAT_ORDER} for x in p.itertuples()} if p is not None else {}}
     # football (soccer)
     g = pd.read_sql_query("SELECT match_id, home_goals, away_goals FROM soccer_matches", conn)
     pl = pd.read_sql_query("SELECT match_id, player, shots, sot, goals, assists FROM soccer_player_games", conn)

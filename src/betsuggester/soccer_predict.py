@@ -15,7 +15,7 @@ from .model import fit_calibrated
 from .soccer_ingest import LEAGUES as COMPETITIONS
 from .soccer_model import TeamModel, load_matches
 from .soccer_outrights import CUPS, LEAGUES as DOMESTIC, simulate, simulate_cup
-from .soccer_props import FEATURES, LABELS, LINES, REQUIRED, STATS, add_features, load_player_games
+from .soccer_props import FEATURES, LABELS, LINES, REQUIRED, STATS, add_features, load_player_games, regulars
 
 OUT = Path("data/predictions_soccer.json")
 DAYS_AHEAD = 7
@@ -82,7 +82,7 @@ def main():
                 rows.append({"match_id": f"UPC_{g['id']}", "league": g["league"], "date": pd.Timestamp(g["date"]), "team_id": tid,
                              "team": g["home"] if home else g["away"], "is_home": home, "player_id": pid, "player": p.player.iloc[-1],
                              "pos": None, "starter": np.nan, "sub_in": np.nan, "sub_out": np.nan, "shots": np.nan, "sot": np.nan, "goals": np.nan,
-                             "assists": np.nan, "fouls": np.nan, "fouled": np.nan, "yellow": np.nan, "saves": np.nan,
+                             "assists": np.nan, "ga": np.nan, "fouls": np.nan, "fouled": np.nan, "yellow": np.nan, "saves": np.nan,
                              "home_id": g["home_id"], "away_id": g["away_id"], "home_goals": np.nan, "away_goals": np.nan,
                              "opp_id": oid, "team_goals": np.nan, "opp_goals": np.nan, "pos_c": np.nan, "_gid": g["id"]})
     upc = pd.DataFrame(rows)
@@ -90,10 +90,10 @@ def main():
     for stat in (STATS if rows else []):
         feats = add_features(pd.concat([hist, upc], ignore_index=True), stat)
         past = feats[~feats.match_id.astype(str).str.startswith("UPC_")].dropna(subset=REQUIRED)
-        past = past[(past.games_prior >= 5) & (past.pos_code > 0) & (past.start_rate10 >= 0.5)]
+        past = regulars(past, stat)
         model = fit_calibrated(past, stat, FEATURES, LINES[stat])
         cand = feats[feats.match_id.astype(str).str.startswith("UPC_")]
-        cand = cand[(cand.games_prior >= 5) & (cand.pos_code > 0) & (cand.start_rate10 >= 0.5)].dropna(subset=REQUIRED)
+        cand = regulars(cand, stat).dropna(subset=REQUIRED)
         cand = cand.assign(mu=model.mean(cand))
         for _, r in cand.iterrows():
             key = (r["_gid"], r.player_id)

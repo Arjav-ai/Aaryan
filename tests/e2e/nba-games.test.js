@@ -1,4 +1,5 @@
 require('./_setup');
+const NSTATS = JSON.parse(require('fs').readFileSync('/home/user/aaryan/data/predictions.json','utf8')).stats.length;
 const { chromium } = require('playwright');
 const fs = require('fs');
 const URL = 'http://localhost:8765/index.html';
@@ -50,8 +51,8 @@ const outsOf = (g, home) => [...new Set(DATA.players.filter(p => p.game===g.id &
   const names = await p.locator('#list article.card .name').allInnerTexts();
   ok(`shows every player for the game (${plist.length})`, names.length===plist.length, String(names.length));
   ok('both teams under their own logo heading', (await p.locator('h3.tg').count())===2);
-  ok('each player has 4 stat rows (points, rebounds, assists, threes)', (await p.locator('.srow').count())===plist.length*4);
-  ok('every prop row shows its last 5 games and how many beat the line', (await p.locator('.srow .srl5 b').count())===plist.length*4*5 && /\d of 5 (over|under) /.test(await p.locator('.srow .srl5').first().innerText()), (await p.locator('.srow .srl5').first().innerText()).replace(/\n/g,' '));
+  ok('each player has a row for every stat', (await p.locator('.srow').count())===plist.length*NSTATS);
+  ok('every prop row shows its last 5 games and how many beat the line', (await p.locator('.srow .srl5 b').count())===plist.length*NSTATS*5 && /\d of 5 (over|under) /.test(await p.locator('.srow .srl5').first().innerText()), (await p.locator('.srow .srl5').first().innerText()).replace(/\n/g,' '));
   { const r = await p.evaluate(()=>{ const row=document.querySelector('.srow'); return { name: row.closest('article.card').querySelector('.name').textContent, label: row.querySelector('.slabel').textContent, vals: [...row.querySelectorAll('.srl5 b')].map(x=>+x.textContent) }; });
     const key = {Points:'pts',Rebounds:'reb',Assists:'ast',Threes:'fg3'}[r.label]; const want = plist.find(x=>x.name===r.name).stats[key].last5;
     ok(`the last-5 values for ${r.name} (${r.label}) are the ones in the data`, JSON.stringify(r.vals)===JSON.stringify(want), JSON.stringify(r.vals)+' vs '+JSON.stringify(want)); }
@@ -74,8 +75,9 @@ const outsOf = (g, home) => [...new Set(DATA.players.filter(p => p.game===g.id &
   await p.click('button[data-mv=bets]'); await p.waitForSelector('.mk');
   ok('Game bets view has Moneyline, Spread and Total points', (await p.locator('.mk').count())===3 && (await p.locator('.mk-title').evaluateAll(e=>e.map(x=>x.textContent))).join('|')==='Moneyline|Spread|Total points');
   const gm = g.nba;
-  ok('spread starts at the model\'s own number', (await p.locator('.mk[data-kind="spr"] [data-field=mline]').inputValue())===String(-(Math.floor(gm.mu_margin)+0.5)), await p.locator('.mk[data-kind="spr"] [data-field=mline]').inputValue());
-  ok('total starts at the model\'s own number', (await p.locator('.mk[data-kind="ptot"] [data-field=mline]').inputValue())===String(Math.floor(gm.mu_total)+0.5));
+  const bkG = (DATA.games.find(x=>x.nba===gm)||{}).book;
+  ok('spread starts at the bookmaker line when there is one, else the model\'s own number', (await p.locator('.mk[data-kind="spr"] [data-field=mline]').inputValue())===String(bkG&&bkG.spread?bkG.spread.line:-(Math.floor(gm.mu_margin)+0.5)), await p.locator('.mk[data-kind="spr"] [data-field=mline]').inputValue());
+  ok('total starts at the bookmaker line when there is one, else the model\'s own number', (await p.locator('.mk[data-kind="ptot"] [data-field=mline]').inputValue())===String(bkG&&bkG.total?bkG.total.line:Math.floor(gm.mu_total)+0.5));
   const mlp = (await p.locator('.opt[data-kind="ml"] .opct').allInnerTexts()).map(x=>parseInt(x)); ok('moneyline chances add to 100%', Math.abs(mlp[0]+mlp[1]-100)<=1, mlp.join('+'));
   ok('spread labels follow the line (away gets the opposite sign)', /\+/.test((await p.locator('.opt[data-kind="spr"] .olab').allInnerTexts())[0]) !== /\+/.test((await p.locator('.opt[data-kind="spr"] .olab').allInnerTexts())[1]) || Number((await p.locator('.mk[data-kind="spr"] [data-field=mline]').inputValue()))===0);
   ok('NBA game bets use points, not goals', /points/.test(await p.locator('.opt[data-kind="ptot"] .olab').first().innerText()) && !/goals/.test(await p.locator('#list').innerText()));

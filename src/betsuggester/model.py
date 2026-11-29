@@ -7,7 +7,9 @@ from .features import FEATURES
 
 
 # How far from a player's recent average we test lines, per stat (bookmaker lines sit near the average).
-LINE_OFFSETS = {"pts": (-4, -2, 0, 2, 4), "reb": (-2, -1, 0, 1, 2), "ast": (-2, -1, 0, 1, 2), "fg3": (-1, 0, 1)}
+LINE_OFFSETS = {"pts": (-4, -2, 0, 2, 4), "reb": (-2, -1, 0, 1, 2), "ast": (-2, -1, 0, 1, 2), "fg3": (-1, 0, 1),
+                "pra": (-6, -3, 0, 3, 6), "pr": (-4, -2, 0, 2, 4), "pa": (-4, -2, 0, 2, 4), "ra": (-3, -1, 0, 1, 3),
+                "stl": (-1, 0, 1), "blk": (-1, 0, 1), "tov": (-1, 0, 1)}
 STATS = list(LINE_OFFSETS)
 
 

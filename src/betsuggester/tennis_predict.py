@@ -30,7 +30,8 @@ def main():
             p = elo.predict(r.p1_id, r.p2_id)
             bo = int(r.best_of)
             mk = T.match_markets(p, tour, bo)
-            games.append({"id": r.match_id, "start": r.date.strftime("%Y-%m-%dT%H:%MZ"), "date": r.date.strftime("%Y-%m-%d"),
+            sets = T.set_markets(p, tour, bo) if bo == 3 else None          # set markets are only built and tested for best-of-three
+            games.append({"id": r.match_id, "sets": sets, "start": r.date.strftime("%Y-%m-%dT%H:%MZ"), "date": r.date.strftime("%Y-%m-%d"),
                           "home": r.p1, "away": r.p2, "home_name": r.p1, "away_name": r.p2, "home_id": r.p1_id, "away_id": r.p2_id,
                           "league": tour, "league_name": f"{tour.upper()} · {r.tournament}", "best_of": bo,
                           "p_home": round(p, 4), "elo_home": round(elo.rating(r.p1_id)), "elo_away": round(elo.rating(r.p2_id)),

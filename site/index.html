@@ -282,6 +282,8 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
 .lpres .verdict{flex-basis:100%}
 .lprow .field input{min-height:44px;padding:0 4px;text-align:center}
 .lprow .field>span{font-size:11.5px}
+.bk{font-size:12px}
+.opt input::placeholder{color:var(--muted)}
 .tested{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px;display:grid;gap:4px}
 #list .seg{margin-bottom:2px}
 @media (max-width:370px){.srow{grid-template-columns:minmax(0,1fr) 58px 58px 58px}.tab,.dockbtn{font-size:10.5px}}
@@ -600,6 +602,8 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
   function pAbove(t,mu,sd){if(Number.isInteger(t)){var a=ncdf((t+.5-mu)/sd),b=ncdf((t-.5-mu)/sd);return{win:1-a,push:a-b}}return{win:1-ncdf((t-mu)/sd),push:0}}
   function pBelow(t,mu,sd){if(Number.isInteger(t)){var a=ncdf((t-.5-mu)/sd),b=ncdf((t+.5-mu)/sd);return{win:a,push:b-a}}return{win:ncdf((t-mu)/sd),push:0}}
   function nbaProb(m,kind,sel,line){
+    if(kind==='tsets'){var po=m.sets.p_over;return{win:sel==='over'?po:1-po,push:0}}
+    if(kind==='wset')return{win:sel==='home'?m.sets.p_set_home:m.sets.p_set_away,push:0};
     var g=m.nba;
     if(kind==='ml'){var h=1-ncdf((.5-g.mu_margin)/g.sd_margin),a=ncdf((-.5-g.mu_margin)/g.sd_margin);return{win:(sel==='home'?h:a)/(h+a),push:0}}
     if(kind==='spr'){var t=-line;return sel==='home'?pAbove(t,g.mu_margin,g.sd_margin):pBelow(t,g.mu_margin,g.sd_margin)}
@@ -608,13 +612,26 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
   function gameProb(m,kind,sel,line){return m.grid?gridProb(m.grid,kind,sel,line):nbaProb(m,kind,sel,line)}
   function hasLine(kind){return kind==='hcp'||kind==='tot'||kind==='spr'||kind==='ptot'}
   var MK_DEFAULT_LINE={hcp:0,tot:2.5};
-  function defLine(m,kind){                    // football: 0 / 2.5; NBA: near the model's own number so the chances start close to 50%
+  /* ---------- free bookmaker prices: DraftKings' game odds from ESPN (decimal). Lines are from the home side. Player props have no free prices. ---------- */
+  function bookFor(m){var g=null;if(LV)LV.games.forEach(function(x){if(String(x.id)===String(m.id)&&x.book)g=x});return g?g.book:(m.book||null)}
+  function bookLine(m,kind){var b=bookFor(m);if(!b)return null;if((kind==='spr'||kind==='hcp')&&b.spread)return b.spread.line;if((kind==='ptot'||kind==='tot')&&b.total)return b.total.line;return null}
+  function bookOdds(m,kind,sel,line){
+    var b=bookFor(m); if(!b)return null;
+    if(kind==='ml'||kind==='1x2')return (b.ml&&b.ml[sel])||null;
+    if((kind==='spr'||kind==='hcp'))return (b.spread&&line===b.spread.line&&b.spread[sel])||null;
+    if((kind==='ptot'||kind==='tot'))return (b.total&&line===b.total.line&&b.total[sel])||null;
+    return null;
+  }
+  function defLine(m,kind){
+    var bl=bookLine(m,kind); if(bl!=null)return bl;                    // football: 0 / 2.5; NBA: near the model's own number so the chances start close to 50%
     if(m.grid)return MK_DEFAULT_LINE[kind];
     return kind==='spr'?-(Math.floor(m.nba.mu_margin)+0.5):Math.floor(m.nba.mu_total)+0.5;
   }
   function mLine(m,kind){var st=S.rows['ML|'+m.id+'|'+kind];return st&&st.line!=null?st.line:defLine(m,kind)}
   function mKey(m,kind,sel){return 'M|'+m.id+'|'+kind+'|'+sel}
   function mLabel(m,kind,sel,line){
+    if(kind==='tsets')return (sel==='over'?'Over ':'Under ')+fmtLine(m.sets.line)+' sets';
+    if(kind==='wset')return tn(m,sel)+' to win a set';
     if(kind==='ml')return tn(m,sel)+' to win';
     if(kind==='spr'){var l2=sel==='home'?line:-line;return tn(m,sel)+' '+(l2>0?'+':'')+fmtLine(l2)}
     if(kind==='ptot')return (sel==='over'?'Over ':'Under ')+fmtLine(line)+' '+mkw('unit','points');
@@ -625,16 +642,20 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
   }
   function mEval(m,kind,sel,line){
     var pr=gameProb(m,kind,sel,line), st=S.rows[mKey(m,kind,sel)]||{};
-    var odds=(st.odds>1&&(!hasLine(kind)||st.line===line))?st.odds:null;
+    var typed=(st.odds>1&&(!hasLine(kind)||st.line===line)), odds=typed?st.odds:bookOdds(m,kind,sel,line);
     var x=money(pr.win,pr.push,odds);
-    return{win:x.win,capped:x.capped,push:pr.push,odds:odds,ev:x.ev,be:x.be,line:line};
+    return{win:x.win,capped:x.capped,push:pr.push,odds:odds,ev:x.ev,be:x.be,line:line,typed:typed,book:!typed&&odds!=null};
   }
   function optHTML(m,kind,sel){
     var line=hasLine(kind)?mLine(m,kind):null, e=mEval(m,kind,sel,line);
     return '<div class="opt" data-key="'+esc(mKey(m,kind,sel))+'" data-mid="'+esc(m.id)+'" data-kind="'+kind+'" data-sel="'+sel+'">'+
       '<span class="olab">'+esc(mLabel(m,kind,sel,line))+'</span><b class="opct">'+fmtPct(e)+'</b>'+
-      '<input data-field="modds" type="number" inputmode="decimal" step="0.01" min="1" placeholder="Odds" aria-label="Odds for '+esc(mLabel(m,kind,sel,line))+'" value="'+(e.odds||'')+'">'+
-      '<span class="oedge">'+(e.ev!=null?edgePill(e.ev,true)+trackBtn('m|'+mKey(m,kind,sel),e.odds):'<span class="meta">Break-even '+fmtOdds(e.be)+'</span>')+'</span></div>';
+      '<input data-field="modds" type="number" inputmode="decimal" step="0.01" min="1" placeholder="'+(e.book?fmtOdds(e.odds):'Odds')+'" aria-label="Odds for '+esc(mLabel(m,kind,sel,line))+'" value="'+(e.typed?e.odds:'')+'">'+
+      '<span class="oedge">'+oedgeHTML(m,kind,sel,e)+'</span></div>';
+  }
+  function oedgeHTML(m,kind,sel,e){
+    if(e.ev==null)return '<span class="meta">Break-even '+fmtOdds(e.be)+'</span>';
+    return edgePill(e.ev,true)+(e.typed?trackBtn('m|'+mKey(m,kind,sel),e.odds):'<span class="meta bk">'+esc((bookFor(m)||{}).provider||'Book')+' '+fmtOdds(e.odds)+'</span>');
   }
   function mkw(k,d){var mk=SPORTS[S.sport].mk;return (mk&&mk[k])||d}
   function marketHTML(m,kind,title,sels){
@@ -706,7 +727,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
   function normName(s){s=String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,'');return s.trim().replace(/\s+(jr|sr|ii|iii|iv)$/,'')}
   /* How much a count so far tells us about the rest of the game. 1 = every event is independent (shots, rebounds, assists, threes, goals, TDs, catches).
      Points and yards come in lumps (a basket is 2-3 points, a pass 12 yards), so the same total is weaker evidence: weights are judgement, not tested. */
-  var LPW={pts:0.25,reb:0.9,ast:0.9,fg3:1,shots:1,sot:1,goals:1,assists:1,pass_yds:0.07,rush_yds:0.08,rec_yds:0.07,pass_td:1,rec:1};
+  var LPW={pts:0.25,reb:0.9,ast:0.9,fg3:1,pra:0.4,pr:0.35,pa:0.35,ra:0.7,stl:1,blk:1,tov:1,shots:1,sot:1,goals:1,assists:1,pass_yds:0.07,rush_yds:0.08,rec_yds:0.07,pass_td:1,rec:1,pass_att:0.3,rush_att:0.4,rr_yds:0.07,td:1,ga:1,fouls:1,fouled:1,yellow:1,saves:0.9};
   function lpRest(mu,alpha,f,cur,stat){var r=1/alpha,w=LPW[stat]==null?0.5:LPW[stat],size=r+w*cur,mean=mu*(1-f)*size/(r+w*mu*f);return{mean:mean,d:dist(mean,1/size)}}
   function lpEval(r,side){
     var st=S.rows[r.key]||{}, line=st.line!=null?st.line:Math.floor(r.cur+r.rest.mean)+0.5, need=line-r.cur, win,push;
@@ -799,11 +820,11 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       (bets&&!tennis?'<div class="seg" role="group" aria-label="View"><button data-mv="props" aria-pressed="'+(S.mview==='props')+'">Player props</button><button data-mv="bets" aria-pressed="'+(S.mview==='bets')+'">'+(football?'Match bets':'Game bets')+'</button></div>':'')+'</article>';
     if(bets&&S.mview==='bets'&&!football){
       var nb=m.nba, os=isVs(m)?['home','away']:['away','home'];
-      return head+'<p class="hint">'+(SPORTS[S.sport].mk?'Match winner from Elo ratings; games from a simulation corrected to past results. Chances far from the middle of the range are rougher. ':'Chances from the game model: it predicts each team\'s score ('+Math.round(nb.mu_away)+' \u2013 '+Math.round(nb.mu_home)+'). '+(SPORTS[S.sport].us?'':'It already counts players ruled out or doubtful (listed below) but cannot know late news. '))+'Type the odds you are offered to see the edge.</p>'+adjHTML(m)+'<article class="card" data-mcard="'+esc(m.id)+'">'+
-        marketHTML(m,'ml',mkw('ml','Moneyline'),os)+marketHTML(m,'spr',mkw('spr','Spread'),os)+marketHTML(m,'ptot',mkw('ptot','Total points'),['over','under'])+'</article>';
+      return head+(bookFor(m)?'<p class="hint">Grey odds are '+esc(bookFor(m).provider)+'\' prices from ESPN (free). Yours may differ: type them in the box to use yours instead.</p>':'')+'<p class="hint">'+(SPORTS[S.sport].mk?'Match winner from Elo ratings; games from a simulation corrected to past results. Chances far from the middle of the range are rougher. ':'Chances from the game model: it predicts each team\'s score ('+Math.round(nb.mu_away)+' \u2013 '+Math.round(nb.mu_home)+'). '+(SPORTS[S.sport].us?'':'It already counts players ruled out or doubtful (listed below) but cannot know late news. '))+'Type the odds you are offered to see the edge.</p>'+adjHTML(m)+'<article class="card" data-mcard="'+esc(m.id)+'">'+
+        marketHTML(m,'ml',mkw('ml','Moneyline'),os)+marketHTML(m,'spr',mkw('spr','Spread'),os)+marketHTML(m,'ptot',mkw('ptot','Total points'),['over','under'])+(m.sets?marketHTML(m,'tsets','Total sets',['over','under'])+marketHTML(m,'wset','To win at least one set',['home','away']):'')+'</article>';
     }
     if(football&&S.mview==='bets'){
-      return head+'<p class="hint">Chances from the match model. Type the odds you are offered on any option to see the edge.</p><article class="card" data-mcard="'+esc(m.id)+'">'+marketHTML(m,'1x2','Result',['home','draw','away'])+marketHTML(m,'hcp','Handicap',['home','away'])+
+      return head+(bookFor(m)?'<p class="hint">Grey odds are '+esc(bookFor(m).provider)+'\' prices from ESPN (free). Yours may differ: type them in the box to use yours instead.</p>':'')+'<p class="hint">Chances from the match model. Type the odds you are offered on any option to see the edge.</p><article class="card" data-mcard="'+esc(m.id)+'">'+marketHTML(m,'1x2','Result',['home','draw','away'])+marketHTML(m,'hcp','Handicap',['home','away'])+
         marketHTML(m,'tot','Total goals',['over','under'])+marketHTML(m,'btts','Both teams to score',['yes','no'])+'</article>';
     }
     var outs='';
@@ -877,6 +898,33 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       }
     });
     return out;
+  }
+  function bookGaps(){
+    var out=[]; if(!cur||!cur.d.games)return out;
+    cur.d.games.forEach(function(m){
+      if(!(m.grid||m.nba)||!bookFor(m))return;
+      var specs=m.grid?[['1x2',['home','draw','away']],['hcp',['home','away']],['tot',['over','under']]]:[['ml',['away','home']],['spr',['away','home']],['ptot',['over','under']]];
+      specs.forEach(function(sp){
+        var line=hasLine(sp[0])?bookLine(m,sp[0]):null; if(hasLine(sp[0])&&line==null)return;
+        sp[1].forEach(function(sel){
+          var odds=bookOdds(m,sp[0],sel,line); if(!odds)return;
+          var pr=gameProb(m,sp[0],sel,line), x=money(pr.win,pr.push,odds);
+          out.push({ev:x.ev,x:x,m:m,label:mLabel(m,sp[0],sel,line),odds:odds});
+        });
+      });
+    });
+    out.sort(function(a,b){return b.ev-a.ev});
+    return out;
+  }
+  function bookGapsHTML(){
+    var all=bookGaps(); if(!all.length)return '';
+    var top=all.filter(function(g){return g.ev>0}).slice(0,8);
+    var h='<h3>Free odds: model vs DraftKings</h3><p class="hint" style="margin:0">DraftKings\' game prices, free from ESPN (no player-prop prices exist for free). Your own bookmaker may differ. In tests the bookmaker\'s prices were better than this model, so a gap here is more likely a model miss than a bargain.</p>';
+    if(!top.length)return h+'<div class="empty" style="padding:14px 0">No game bet beats DraftKings\' price right now.</div>';
+    return h+top.map(function(g){
+      return '<article class="card"><div class="head"><div class="who"><div class="name">'+esc(g.label)+'</div><div class="meta">'+esc(gname(g.m))+' \u00b7 '+esc(when(g.m))+'</div></div><div class="pct">'+(g.x.capped?'90%+':Math.round(g.x.win*100)+'%')+'<small>chance</small></div></div>'+
+        '<div class="res"><span class="pill">DraftKings '+fmtOdds(g.odds)+'</span><span class="pill">Break-even '+fmtOdds(g.x.be)+'</span>'+edgePill(g.ev)+(g.ev>=0.15?'<span class="pill" style="background:var(--warn-soft);color:var(--warn)">Large gap: check why</span>':'')+'</div></article>';
+    }).join('');
   }
   function counts(){
     var good=0;
@@ -968,7 +1016,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     }else if(t==='m'){
       var q=key.split('|'), m=cur.GAMES[q[1]]; if(!m)return null;
       var pr2=gameProb(m,q[2],q[3],st.line), mo2=money(pr2.win,pr2.push,st.odds);
-      b.ty='game';b.gk=gameKey(m);b.kd=q[2];b.se=q[3];b.p=mo2.win;b.pr=pr2.win;b.pp=pr2.push;
+      b.ty='game';b.gk=gameKey(m);b.kd=q[2];b.se=q[3]; if(q[2]==='tsets')b.ln=m.sets.line;b.p=mo2.win;b.pr=pr2.win;b.pp=pr2.push;
       b.lab=mLabel(m,q[2],q[3],st.line);b.gl=gname(m)+' \u00b7 '+dayLabel(m);
     }else{
       var o=key.split('|'), lg=cur.d.outrights[o[1]], tm=lg&&lg.teams.filter(function(x){return x.team_id===o[2]})[0]; if(!tm)return null;
@@ -1001,6 +1049,8 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     }
     if(b.sp!=='football'){
       var mg=g.home_pts-g.away_pts, tot=g.home_pts+g.away_pts;
+      if(b.kd==='tsets'){out=b.se==='over'?cmpOver(g.home_sets+g.away_sets,b.ln):cmpUnder(g.home_sets+g.away_sets,b.ln);return fin(b,out,'sets '+g.home_sets+' \u2013 '+g.away_sets);}
+      if(b.kd==='wset'){out=(b.se==='home'?g.home_sets>=1:g.away_sets>=1)?'won':'lost';return fin(b,out,'sets '+g.home_sets+' \u2013 '+g.away_sets);}
       if(b.kd==='ml'){var ms=g.home_sets!=null?g.home_sets-g.away_sets:mg;out=(b.se==='home'?ms>0:ms<0)?'won':'lost';}
       else if(b.kd==='spr')out=b.se==='home'?(mg+b.ln>0?'won':(mg+b.ln===0?'push':'lost')):(-mg-b.ln>0?'won':(-mg-b.ln===0?'push':'lost'));
       else out=b.se==='over'?cmpOver(tot,b.ln):cmpUnder(tot,b.ln);
@@ -1153,6 +1203,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       if(S.game==='all'&&!S.q&&S.stat==='all')pricedExtras().forEach(function(x){(x.ev>0?good:bad).push(x)});
       good.sort(function(a,b){return b.ev-a.ev}); bad.sort(function(a,b){return b.ev-a.ev});
       $('#hint').textContent='Every player in each game, with what the model predicts. "Likely" is the range he lands in 80% of games. Type your bookmaker\'s line and odds and the edge appears; worthwhile bets move to the top.';
+      html+=bookGapsHTML();
       if(good.length)html+='<h3>Worth taking ('+good.length+')</h3>'+good.map(function(x){return x.html}).join('');
       if(bad.length)html+='<h3>Not worth it at your odds ('+bad.length+')</h3>'+bad.map(function(x){return x.html}).join('');
       var groups=playersByGame(),total=0,shown=0,more=false;
@@ -1257,7 +1308,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       var line=hasLine(kind)?mLine(m,kind):null;
       if(v==null)delete S.rows[key]; else S.rows[key]={odds:v,line:line};
       save(); var e2=mEval(m,kind,sel,line);
-      opt.querySelector('.oedge').innerHTML=e2.ev!=null?edgePill(e2.ev,true)+trackBtn('m|'+key,e2.odds):'<span class="meta">Break-even '+fmtOdds(e2.be)+'</span>';
+      opt.querySelector('.oedge').innerHTML=oedgeHTML(m,kind,sel,e2); opt.querySelector('input').placeholder=e2.book?fmtOdds(e2.odds):'Odds';
     }else if(f==='mline'){                              // handicap / total line
       var mk=inp.closest('.mk'), m2=cur.GAMES[mk.dataset.mid], k2=mk.dataset.kind, lk='ML|'+m2.id+'|'+k2;
       var lv=parseFloat(String(inp.value).replace(',','.'));
@@ -1267,8 +1318,8 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
         var line2=mLine(m2,k2), e3=mEval(m2,k2,opt.dataset.sel,line2);
         opt.querySelector('.olab').textContent=mLabel(m2,k2,opt.dataset.sel,line2);
         opt.querySelector('.opct').textContent=fmtPct(e3);
-        opt.querySelector('.oedge').innerHTML=e3.ev!=null?edgePill(e3.ev,true)+trackBtn('m|'+opt.dataset.key,e3.odds):'<span class="meta">Break-even '+fmtOdds(e3.be)+'</span>';
-        var oi=opt.querySelector('input'); oi.value=e3.odds||'';
+        opt.querySelector('.oedge').innerHTML=oedgeHTML(m2,k2,opt.dataset.sel,e3);
+        var oi=opt.querySelector('input'); oi.value=e3.typed?e3.odds:''; oi.placeholder=e3.book?fmtOdds(e3.odds):'Odds';
       });
     }else if(f==='oodds'){                              // outright odds
       var row=inp.closest('.orow'), key2=row.dataset.key, lgk=row.dataset.lg, tid=row.dataset.tid;
@@ -1308,7 +1359,9 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     var age=(Date.now()-gen.getTime())/36e5, n=$('#stale');
     if(age>30){var days=Math.floor(age/24);n.hidden=false;n.textContent='These predictions are about '+(days>=1?days+' day'+(days>1?'s':''):Math.round(age)+' hours')+' old. Ask Claude to refresh them before you rely on them: injuries, line-ups and fixtures change daily.';}
     else n.hidden=true;
-    $('#about-list').innerHTML=SPORTS[S.sport].about.map(function(t){return '<li>'+t+'</li>'}).join('');
+    var extra=(S.sport==='tennis')?['<strong>More bets:</strong> total sets and "to win at least one set" (best-of-three only). Their chances were corrected against 2026 results: it said 3 sets 47% of the time before the correction, 37% happened.']:(S.sport==='nba'?['<strong>Combined and extra props:</strong> points + rebounds + assists and its pairs, steals, blocks and turnovers each have their own model. In tests on unseen games they beat a simple recent-average guess, and their chances matched what happened except above 90% (where this page caps at 90%).']:(S.sport==='football'?['<strong>Extra props:</strong> goals + assists, fouls committed, fouls won, yellow card and goalkeeper saves. Tested on past matches, chances matched what happened. Saves are only offered for goalkeepers.']:['<strong>Extra props:</strong> pass attempts, rush attempts, rush + receiving yards and anytime touchdown. Touchdowns lean heavily on the player\'s role average, because in tests that was the only way they beat a flat guess, and only slightly. Interceptions were left out: the model was no better than the league average.']));
+    if(S.sport!=='tennis')extra.push('<strong>Free odds:</strong> game bets (winner, handicap, total) show DraftKings\' prices from ESPN in grey, with the edge worked out for you. No free source has player-prop prices, so those still need you to type the line and odds.');
+    $('#about-list').innerHTML=SPORTS[S.sport].about.concat(extra).map(function(t){return '<li>'+t+'</li>'}).join('');
   }
   function show(reset){cur=C[S.sport];S.match=null;S.lm=null;S.lg='all';if(reset){S.game='all';S.stat='all';S.q='';$('#q').value='';}S.shown=PAGE;chrome();render();}
   function loadSport(sport,done){
@@ -1433,9 +1486,9 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     if(rbusy){html='<span>Starting the refresh\u2026</span>';}
     else if(ropen){
       var age=dataAgeMin();
-      html='<span>Start a refresh now? It takes about 5 minutes and uses a small part of your Claude usage.'+(age!==null&&age<60?' The data is only '+Math.max(age,0)+' minutes old.':'')+'</span><div class="rrow"><button type="button" class="primary" data-r="start">Start refresh</button><button type="button" data-r="cancel">Cancel</button></div>';
+      html='<span>Start a refresh now? It takes about 10 minutes and uses a small part of your Claude usage.'+(age!==null&&age<60?' The data is only '+Math.max(age,0)+' minutes old.':'')+'</span><div class="rrow"><button type="button" class="primary" data-r="start">Start refresh</button><button type="button" data-r="cancel">Cancel</button></div>';
     }else if(rmsg){html='<span>'+esc(rmsg.text)+'</span>';kind=rmsg.kind;}
-    else if(wait>0){html='<span>A refresh was started at '+hhmm(rLast())+'. This page updates by itself when it finishes (about 5 minutes). If nothing changes after 7 minutes, reload the page.</span>';kind='good';}
+    else if(wait>0){html='<span>A refresh was started at '+hhmm(rLast())+'. This page updates by itself when it finishes (about 10 minutes). If nothing changes after 14 minutes, reload the page.</span>';kind='good';}
     p.hidden=!html; p.className='rpanel'+(kind?' '+kind:''); p.innerHTML=html;
     clearTimeout(rtimer); if(wait>0)rtimer=setTimeout(rRender,wait+500);
   }

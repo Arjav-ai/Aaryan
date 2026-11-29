@@ -1,4 +1,5 @@
 require('./_setup');
+const NSTATS = JSON.parse(require('fs').readFileSync('/home/user/aaryan/data/predictions.json','utf8')).stats.length;
 const { chromium } = require('playwright');
 const fs = require('fs');
 const URL = 'http://localhost:8765/index.html';
@@ -27,7 +28,7 @@ async function fresh(b, opts={}) {
   // 2 tabs
   await p.click('button[data-tab=best]'); await p.waitForSelector('.srow');
   ok('Best bets tab selected', (await p.getAttribute('button[data-tab=best]','aria-selected'))==='true');
-  ok('Best bets lists players with 4 stat rows each', (await p.locator('.srow').count())===160, String(await p.locator('.srow').count()));
+  ok('Best bets lists players with a row for every stat', (await p.locator('.srow').count())===40*NSTATS, String(await p.locator('.srow').count()));
   await p.click('button[data-tab=probable]');
   ok('back to Most probable', (await p.getAttribute('button[data-tab=probable]','aria-selected'))==='true' && await cards(p).first().locator('.pct').count()===1);
 

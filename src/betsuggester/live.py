@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import espn
+from .odds import parse as parse_odds
 from .soccer_ingest import LEAGUES
 
 OUT = Path("data/live.json")
@@ -35,6 +36,10 @@ def parse(ev: dict, sport: str, league: str, league_name: str) -> dict | None:
                "home_score": int(side["home"].get("score") or 0), "away_score": int(side["away"].get("score") or 0)}
     except (KeyError, ValueError, IndexError):
         return None
+    if row["state"] == "pre":
+        book = parse_odds(comp)                  # fresh DraftKings prices for games not started yet
+        if book:
+            row["book"] = book
     return row
 
 
@@ -144,13 +149,15 @@ def box_stats(sport: str, summary: dict, game: dict) -> dict:
                             return int(float(str(st.get(k, 0)).split("-")[0]))
                         except ValueError:
                             return 0
-                    out[norm(a["athlete"]["displayName"])] = {"pts": num("points"), "reb": num("rebounds"), "ast": num("assists"),
-                                                              "fg3": num("threePointFieldGoalsMade-threePointFieldGoalsAttempted"), "min": num("minutes")}
+                    pts, reb, ast = num("points"), num("rebounds"), num("assists")
+                    out[norm(a["athlete"]["displayName"])] = {"pts": pts, "reb": reb, "ast": ast, "fg3": num("threePointFieldGoalsMade-threePointFieldGoalsAttempted"),
+                                                              "pra": pts + reb + ast, "pr": pts + reb, "pa": pts + ast, "ra": reb + ast,
+                                                              "stl": num("steals"), "blk": num("blocks"), "tov": num("turnovers"), "min": num("minutes")}
     elif sport in ("nfl", "cfb"):
         from .us_ingest import parse_players
         g = {"game_id": game["id"], "league": sport, "date": "", "home_id": game["home_id"]}
         for r in parse_players(summary, g):
-            out[norm(r["player"])] = {s: r[s] for s in ("pass_yds", "pass_td", "rush_yds", "rec_yds", "rec")}
+            out[norm(r["player"])] = {s: r[s] for s in ("pass_yds", "pass_td", "pass_att", "rush_yds", "rush_att", "rec_yds", "rec")} | {"rr_yds": r["rush_yds"] + r["rec_yds"], "td": r["rush_td"] + r["rec_td"]}
     else:
         from .soccer_ingest import parse_players
         m = {"match_id": game["id"], "league": "", "date": "", "home_id": game["home_id"], "away_id": game["away_id"], "home": game["home"], "away": game["away"]}
