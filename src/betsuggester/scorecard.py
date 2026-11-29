@@ -15,6 +15,11 @@ from scipy import stats
 from .db import connect
 
 OUT = Path("data/scorecard.json")
+CAL_OUT = Path("data/calibration.json")
+MIN_N = {"check": 100, "adjust": 300}
+MIN_DAYS = 5                               # ... and spread over at least this many different game days
+MAX_SHIFT = 0.6                            # never move a chance by more than this on the log-odds scale (about 15 points near 50%)      # predictions needed before a prop type is called verified / allowed to be corrected
+SHRINK = 300.0                             # the correction is pulled toward "no change" with weight n / (n + SHRINK)
 LOG = Path("data/prediction_log.json")
 BINS = [(0, .3), (.3, .45), (.45, .55), (.55, .7), (.7, 1.01)]
 NAMES = {"nba": "NBA", "nfl": "NFL", "cfb": "College football", "tennis": "Tennis", "football": "Football (soccer)"}
@@ -50,6 +55,45 @@ def bins_table(pred, act, minimum=1):
         if k.sum() >= minimum:
             rows.append({"band": f"{round(lo*100)}-{min(round(hi*100),100)}%", "n": int(k.sum()), "said": round(float(pred[k].mean()), 3), "happened": round(float(act[k].mean()), 3)})
     return rows
+
+
+def _fit_shift(x, y, iters=50):
+    """Newton fit of the single number a in P(y=1) = sigmoid(a + x), x = logit of the model's chance."""
+    a = 0.0
+    for _ in range(iters):
+        p = 1 / (1 + np.exp(-np.clip(a + x, -30, 30)))
+        step = np.sum(y - p) / (np.sum(p * (1 - p)) + 1e-9)
+        a += step
+        if abs(step) < 1e-9:
+            break
+    return float(a)
+
+
+def calibrate(recs):
+    """recs: [(model chance of over, did it happen, game date)] for one prop type -> status and, if needed, a shift a added to logit(p).
+    collecting: too few predictions or too few different days to say (a single match-day moves together, so it counts as one).
+    ok: the chances matched what happened.   adjusted: they leaned the same way too often, so the page shifts them (shift only, no slope:
+    the logged chances sit near each player's own average, which cannot tell a slope).   weak: no better than the average over-rate."""
+    p = np.clip(np.array([r[0] for r in recs]), 1e-4, 1 - 1e-4); y = np.array([r[1] for r in recs]); n = len(p)
+    days = len({r[2] for r in recs})
+    out = {"n": n, "days": days, "said": round(float(p.mean()), 3), "happened": round(float(y.mean()), 3), "status": "collecting", "a": None}
+    if n < MIN_N["check"] or days < MIN_DAYS:
+        return out
+    x = np.log(p / (1 - p))
+    ll = lambda q: float(-np.mean(y * np.log(q) + (1 - y) * np.log(1 - q)))
+    flat = float(np.clip(y.mean(), 1e-4, 1 - 1e-4))
+    out["logloss"], out["logloss_flat"] = round(ll(p), 4), round(ll(np.full(n, flat)), 4)
+    a = _fit_shift(x, y); a = max(-MAX_SHIFT, min(MAX_SHIFT, a)); w = n / (n + SHRINK); a2 = w * a
+    q = np.clip(1 / (1 + np.exp(-(x + a2))), 1e-4, 1 - 1e-4)
+    out["logloss_fixed"] = round(ll(q), 4)
+    out["status"] = "ok"
+    if out["logloss_fixed"] > out["logloss_flat"] + 0.005:            # even after the best shift, no better than the average over-rate
+        out["status"] = "weak"
+    elif n >= MIN_N["adjust"] and abs(out["said"] - out["happened"]) > 0.03 and out["logloss_fixed"] < out["logloss"] - 0.001:
+        out["status"] = "adjusted"; out["a"] = round(a2, 3)
+    elif out["logloss"] > out["logloss_flat"] + 0.005:
+        out["status"] = "weak"
+    return out
 
 
 def results_index(conn):
@@ -92,12 +136,14 @@ def main():
     idx = results_index(connect())
     now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes")
     out = {"generated_at": now, "since": None, "sports": {}}
+    cal = {}
     starts = [e["start"] for e in log["games"].values()]
     out["since"] = min(starts)[:10] if starts else None
     for sport in NAMES:
         s = {"name": NAMES[sport], "tested": TESTED[sport], "settled": 0, "logged": 0}
         py, pd_, py_all, ey, over_pred, over_act, tot_err, mu_tot = [], [], [], [], [], [], [], []
         pr_pred, pr_act, per_stat = [], [], {}
+        recs = {}
         for key, e in log["games"].items():
             if e["sport"] != sport:
                 continue
@@ -131,6 +177,7 @@ def main():
                 line = math.floor(mu) + 0.5
                 p_over = nb_sf(mu, alpha, line)
                 pr_pred.append(p_over); pr_act.append(1.0 if pv[stat] > line else 0.0)
+                recs.setdefault(stat, []).append((p_over, 1.0 if pv[stat] > line else 0.0, e["date"] or e["start"][:10]))
                 st = per_stat.setdefault(stat, {"n": 0, "pred": 0.0, "act": 0.0, "mu": 0.0, "y": 0.0})
                 st["n"] += 1; st["pred"] += p_over; st["act"] += 1.0 if pv[stat] > line else 0.0; st["mu"] += mu; st["y"] += float(pv[stat])
         n = len(py)
@@ -147,7 +194,11 @@ def main():
             s["props"] = {"n": len(pr_pred), "bins": bins_table(pr_pred, pr_act, minimum=5), "said_over": round(float(np.mean(pr_pred)), 3), "happened_over": round(float(np.mean(pr_act)), 3),
                           "stats": [{"stat": STAT_NAMES.get(k, k), "n": v["n"], "said_over": round(v["pred"] / v["n"], 3), "happened_over": round(v["act"] / v["n"], 3), "expected": round(v["mu"] / v["n"], 2), "actual": round(v["y"] / v["n"], 2)} for k, v in per_stat.items() if v["n"] >= 10]}
         out["sports"][sport] = s
+        cal[sport] = {stat: calibrate(v) for stat, v in recs.items()}
     OUT.write_text(json.dumps(out, separators=(",", ":")))
+    CAL_OUT.write_text(json.dumps({"generated_at": now, "min_n": MIN_N, "min_days": MIN_DAYS, "sports": cal}, separators=(",", ":")))
+    n_adj = sum(1 for sp in cal.values() for v in sp.values() if v["status"] == "adjusted")
+    print(f"calibration: {sum(len(v) for v in cal.values())} prop types marked, {n_adj} adjusted")
     print("scorecard:", {k: (v["settled"], v["logged"]) for k, v in out["sports"].items()}, f"since {out['since']}")
 
 

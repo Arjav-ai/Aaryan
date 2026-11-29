@@ -443,6 +443,19 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
   }
   function money(win,push,odds){var w=Math.min(win,CAP);return{win:w,capped:win>CAP,ev:odds?w*odds+push-1:null,be:w>0?(1-push)/w:null}}
 
+  /* ---------- recalibration from the live record (calibration.json): a shift on the log-odds scale, only for prop types whose chances were
+     measured as leaning the same way over enough predictions and game days (see scorecard.py). No file or no adjustment = unchanged. ---------- */
+  var CAL=null;
+  function loadCal(){fetch('calibration.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(d){CAL=d;if(cur)render();}).catch(function(){CAL=null});}
+  function calOf(stat,sport){return CAL&&CAL.sports&&CAL.sports[sport||S.sport]&&CAL.sports[sport||S.sport][stat]||null}
+  function propWin(r,line,side){
+    var pr=probs(r.d,line,side), c=calOf(r.stat);
+    if(!c||c.a==null)return pr;
+    var po=probs(r.d,line,'over'), push=po.push, base=Math.max(1-push,1e-6), pc=Math.min(Math.max(po.win/base,1e-4),1-1e-4);
+    var q=1/(1+Math.exp(-(Math.log(pc/(1-pc))+c.a)))*base;       // shift the chance of "over" among the non-push outcomes
+    return side==='over'?{win:q,push:push}:{win:Math.max(0,base-q),push:push};
+  }
+  function calTag(r){var c=calOf(r.stat);if(!c)return '';return c.status==='adjusted'?' \u00b7 adjusted':(c.status==='weak'?' \u00b7 weak':'')}
   /* ---------- player props ---------- */
   function oppo(sd){return sd==='over'?'under':'over'}
   function evalRow(r,typ,side){
@@ -454,7 +467,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     else if(typ)line=typicalLine(r.mu);
     else if(minO>1){var ml=minLine(r.d,S.side,1/minO);line=ml.line;unreachable=!ml.ok;}
     else line=safeLine(r.d,S.side,S.target);
-    var pr=probs(r.d,line,side);
+    var pr=propWin(r,line,side);
     var odds=(st.odds>1)?st.odds:null, m=money(pr.win,pr.push,odds);
     return{side:side,line:line,unreachable:unreachable,win:m.win,capped:m.capped,push:pr.push,odds:odds,ev:m.ev,be:m.be,userLine:st.line!=null};
   }
@@ -513,6 +526,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     var badges='';
     if(p.status)badges+='<span class="badge warn">'+esc(p.status)+'</span>';
     if(p.teammates_out&&p.teammates_out.length)badges+='<span class="badge warn">Teammate out</span>';
+    var cst=calOf(r.stat); if(cst&&cst.status==='adjusted')badges+='<span class="badge">Adjusted using past results</span>'; else if(cst&&cst.status==='weak')badges+='<span class="badge warn">No better than the average</span>';
     var notes=injNotes(p);
     notes+='<p>Model expects <strong>'+r.mu.toFixed(2).replace(/\.?0+$/,'')+'</strong> '+esc(r.unit.toLowerCase())+'. Last-10-game average: '+r.avg10+'. '+(p.tag?esc(p.tag)+'.':'Plays about '+Math.round(p.minutes)+' minutes.')+'</p>';
     return '<article class="card'+(dim?' dim':'')+'" data-key="'+esc(sk)+'" data-base="'+esc(r.base)+'">'+
@@ -538,7 +552,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
   function verdictBox(r,typ){return '<div class="vbox">'+verdictHTML(r,typ)+'</div>'}
   function srowHTML(r,e){
     var lo=qtile(r.d,0.1),hi=qtile(r.d,0.9);
-    return '<div class="srow" data-key="'+esc(stateKey(r))+'" data-base="'+esc(r.base)+'"><div class="spred"><span class="slabel">'+esc(r.unit)+'</span><b>'+r.mu.toFixed(r.mu<1?2:1)+'</b><span class="range">likely '+lo+'\u2013'+hi+'</span></div>'+
+    return '<div class="srow" data-key="'+esc(stateKey(r))+'" data-base="'+esc(r.base)+'"><div class="spred"><span class="slabel">'+esc(r.unit)+esc(calTag(r))+'</span><b>'+r.mu.toFixed(r.mu<1?2:1)+'</b><span class="range">likely '+lo+'\u2013'+hi+'</span></div>'+
       '<label class="field"><span>Line</span><input data-field="line" type="number" inputmode="decimal" step="0.5" min="0" value="'+e.line+'"></label>'+
       oddsBoxes(r,e,true)+
       '<div class="sres">'+sresHTML(r,e)+'</div><div class="oth">'+othHTML(r,true)+'</div>'+verdictBox(r,true)+'<div class="l5 srl5">'+l5HTML(r,e)+'</div></div>';
@@ -1011,7 +1025,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     var t=k.charAt(0), key=k.slice(2), b={id:betId(k),t:Date.now(),sp:S.sport,od:st.odds,ln:st.line==null?null:st.line};
     if(t==='p'){
       var parts=key.split('|'), side=parts[parts.length-1], r=cur.ROWMAP[parts.slice(0,-1).join('|')]; if(!r)return null;
-      var g=cur.GAMES[r.p.game], pr=probs(r.d,st.line,side), mo=money(pr.win,pr.push,st.odds);
+      var g=cur.GAMES[r.p.game], pr=propWin(r,st.line,side), mo=money(pr.win,pr.push,st.odds);
       b.ty='prop';b.gk=gameKey(g);b.pl=r.p.name;b.st=r.stat;b.sd=side;b.p=mo.win;b.pr=pr.win;b.pp=pr.push;
       b.lab=r.p.name+' '+side+' '+fmtLine(st.line)+' '+r.unit.toLowerCase();b.gl=gname(g)+' \u00b7 '+dayLabel(g);
     }else if(t==='m'){
@@ -1077,6 +1091,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
   function calTable(rows,head){
     return '<div class="ctab"><span class="h">'+head+'</span><span class="h">Count</span><span class="h">Model said</span><span class="h">Happened</span>'+rows.map(function(r){return '<span>'+esc(r.band)+'</span><span>'+r.n+'</span><span>'+pc0(r.said)+'</span><span>'+pc0(r.happened)+'</span>'}).join('')+'</div>';
   }
+  var SC_STAT={pts:'Points',reb:'Rebounds',ast:'Assists',fg3:'Threes',pra:'Pts+reb+ast',pr:'Pts+reb',pa:'Pts+ast',ra:'Reb+ast',stl:'Steals',blk:'Blocks',tov:'Turnovers',shots:'Shots',sot:'Shots on target',goals:'Goals',assists:'Assists',ga:'Goals+assists',fouls:'Fouls',fouled:'Fouls won',yellow:'Yellow card',saves:'Saves',pass_yds:'Passing yards',pass_td:'Passing TDs',pass_att:'Pass attempts',rush_yds:'Rushing yards',rush_att:'Rush attempts',rec_yds:'Receiving yards',rec:'Receptions',rr_yds:'Rush+rec yards',td:'Anytime TD'};
   function modelRecordHTML(){
     if(SCSTATE==='failed')return '<div class="empty"><strong>The model record could not be loaded</strong>Reload the page. It is refreshed with the daily update.</div>';
     if(!SC)return '<div class="empty"><strong>Loading\u2026</strong></div>';
@@ -1102,6 +1117,12 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       }
       h+=c+'</article>';
     });
+    if(CAL&&CAL.sports){
+      var rows=[]; Object.keys(CAL.sports).forEach(function(sp){Object.keys(CAL.sports[sp]).forEach(function(st){var c=CAL.sports[sp][st];rows.push({sp:(SC.sports[sp]||{}).name||sp,st:(SC_STAT[st]||st),c:c})})});
+      if(rows.length)h+='<article class="card"><div class="name">Prop checks</div><p class="hint" style="margin:0">Each prop type needs '+CAL.min_n.check+' finished predictions from at least 5 different game days before it is judged. If its chances lean the same way too often (over '+CAL.min_n.adjust+' predictions), the page shifts them. "Weak" means no better than quoting the average over-rate.</p>'+
+        '<div class="ctab" style="grid-template-columns:1.4fr .5fr .5fr .9fr"><span class="h">Prop</span><span class="h">Count</span><span class="h">Days</span><span class="h">Status</span>'+
+        rows.map(function(x){var s=x.c.status,lab=s==='ok'?'Matches \u2713':s==='adjusted'?'Adjusted ('+(x.c.a>0?'+':'')+x.c.a+')':s==='weak'?'Weak':'Collecting';return '<span>'+esc(x.sp)+' \u00b7 '+esc(x.st)+'</span><span>'+x.c.n+'</span><span>'+x.c.days+'</span><span>'+lab+'</span>'}).join('')+'</div></article>';
+    }
     h+='<p class="hint">Players who did not play are left out. Chances are marked at the model\'s own middle line, not at lines a bookmaker would offer. The model has not been compared with real bookmaker prices except where stated above.</p>';
     return h;
   }
@@ -1537,7 +1558,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     if(window.claude&&window.claude.use){window.claude.use('mcp').then(function(m){rmcp=m||null;rRender();if(S.view==='live')render();},function(){});}
   }catch(e){}
 
-  S.intro=(lget(IKEY)!=='1'); loadResults(); loadLive(); liveDb();
+  S.intro=(lget(IKEY)!=='1'); loadResults(); loadLive(); liveDb(); loadCal();
   loadSport(S.sport,function(){show(false);ledgerLoad();});
 })();
 </script>

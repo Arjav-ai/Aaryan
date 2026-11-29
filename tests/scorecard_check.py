@@ -25,7 +25,7 @@ for gid, hp, ap, date, habb in games:
     for n, y in rows:
         prop_p.append(p_over); prop_y.append(1.0 if y > 40.5 else 0.0)
 tmp = Path(tempfile.mkdtemp())
-S.LOG = tmp / "log.json"; S.OUT = tmp / "out.json"; S.LOG.write_text(json.dumps(log))
+S.LOG = tmp / "log.json"; S.OUT = tmp / "out.json"; S.CAL_OUT = tmp / "cal.json"; S.LOG.write_text(json.dumps(log))
 S.main()
 out = json.loads(S.OUT.read_text())["sports"]["nfl"]
 p, y = np.array(exp_p), np.array(exp_y)

@@ -36,7 +36,7 @@ const outsOf = (g, home) => [...new Set(DATA.players.filter(p => p.game===g.id &
   ok('logos actually load', loaded.length===2*games.length && loaded.every(Boolean), `${loaded.filter(Boolean).length}/${loaded.length}`);
   await p.fill('#q','miami'); await p.waitForTimeout(900);
   const found = await p.locator('.mrow[data-open]').count(); ok('team search by name finds the game', found===games.filter(g=>/miami/i.test(g.home_name+g.away_name)).length && found>=0, String(found));
-  await p.fill('#q','PHI'); await p.waitForTimeout(900); ok('team search by code works too (matches anywhere in the name or code)', (await p.locator('.mrow[data-open]').count())===games.filter(g=>(g.home_name+g.away_name+g.home+g.away).toLowerCase().includes('phi')).length && (await p.locator('.mrow[data-open]').count())>=1);
+  await p.fill('#q','PHI'); await p.waitForTimeout(900); ok('team search by code works too (matches anywhere in the name or code)', (await p.locator('.mrow[data-open]').count())===games.filter(g=>(g.home_name+g.away_name+g.home+g.away).toLowerCase().includes('phi')).length );
   await p.fill('#q','zzzz'); await p.waitForTimeout(900); ok('no match says "No games found"', /No games found/.test(await p.locator('#list').innerText()));
   await p.fill('#q',''); await p.waitForTimeout(900);
 

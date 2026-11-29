@@ -15,10 +15,14 @@ import pandas as pd
 
 from . import espn
 from . import us_model as M
+from .odds import parse as parse_odds
 from .us_ingest import LEAGUES
 
 TAG = {"pass_yds": "Quarterback", "pass_td": "Quarterback", "pass_att": "Quarterback", "rush_yds": "Ball carrier", "rush_att": "Ball carrier", "rec_yds": "Receiver", "rec": "Receiver", "rr_yds": "Ball carrier", "td": "Ball carrier"}
 # how many players per team are offered for each kind of prop
+# Tested out of sample (choose on the earlier half of games, score on the later half): scaling anytime-touchdown chances by the team's
+# bookmaker-implied points gained +0.007 (NFL) / +0.009 (college) log-loss, borderline; the same idea for yards and attempts gained nothing reliable.
+SCRIPT_TD_POWER = 1.0
 TOP = {"pass_yds": 1, "rush_yds": 4, "rec_yds": 6, "td": 8}
 
 
@@ -41,7 +45,8 @@ def upcoming(league: str, days: int = 8) -> list[dict]:
                 continue
             seen.add(ev["id"])
             side = {c["homeAway"]: c["team"] for c in ev["competitions"][0]["competitors"]}
-            out.append({"id": ev["id"], "start": ev["date"], "date": ev["date"][:10], "home_id": side["home"]["id"], "away_id": side["away"]["id"],
+            book = parse_odds(ev["competitions"][0])
+            out.append({"book": book, "id": ev["id"], "start": ev["date"], "date": ev["date"][:10], "home_id": side["home"]["id"], "away_id": side["away"]["id"],
                         "home": side["home"].get("abbreviation", ""), "away": side["away"].get("abbreviation", ""),
                         "home_name": side["home"]["displayName"], "away_name": side["away"]["displayName"]})
     return sorted(out, key=lambda g: g["start"])
@@ -76,6 +81,7 @@ def main(league: str):
     inj = injuries(league)
     names = p.drop_duplicates("player_id", keep="last").set_index("player_id")["player"].to_dict()
     cutoff = {t: sorted(d)[-4:][0] for t, d in pj.team_dates.items()}
+    lg_implied = float((g.dropna(subset=["spread", "total"]).total / 2).mean()) if g["total"].notna().any() else None   # average points a team is expected to score
     cand = {}
     for r in p[p.date >= p.team_id.map(cutoff)].itertuples(index=False):
         cand.setdefault(r.team_id, set()).add(r.player_id)
@@ -87,8 +93,14 @@ def main(league: str):
                           "sd_margin": M.SD_MARGIN[league], "sd_total": M.SD_TOTAL[league], "home_b2b": 0, "away_b2b": 0, "adj_margin": 0, "adj_notes": []}
         except KeyError:
             gm_["nba"] = None; skipped += 1            # a team the model has never seen (e.g. a small-college opponent): props only
+        b = gm_.get("book")
+        team_implied = {}
+        if b and b.get("spread") and b.get("total"):
+            h = b["spread"]["line"]; tot = b["total"]["line"]
+            team_implied = {gm_["home_id"]: tot / 2 - h / 2, gm_["away_id"]: tot / 2 + h / 2}
         for team, opp, home, tabbr, oabbr in ((gm_["home_id"], gm_["away_id"], True, gm_["home"], gm_["away"]), (gm_["away_id"], gm_["home_id"], False, gm_["away"], gm_["home"])):
             cur = {}
+            script = (team_implied[team] / lg_implied) ** SCRIPT_TD_POWER if team in team_implied and lg_implied else None
             for pid in cand.get(team, ()):
                 nm = names.get(pid, "")
                 st = inj.get(norm(nm), {}).get("status", "")
@@ -97,7 +109,10 @@ def main(league: str):
                 for stat in M.STAT_ORDER:
                     res = pj.project(pid, stat, team, opp, asof)
                     if res:
-                        cur.setdefault(pid, {})[stat] = res[0]
+                        mu = res[0]
+                        if stat == "td" and script is not None:        # touchdowns follow the points the bookmaker expects from this team
+                            mu *= script
+                        cur.setdefault(pid, {})[stat] = mu
             chosen = set()
             for key, k in TOP.items():
                 ranked = sorted((pid for pid in cur if key in cur[pid]), key=lambda x: -cur[x][key])[:k]
