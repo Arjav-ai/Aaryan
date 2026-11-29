@@ -299,6 +299,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
 
   <div class="notice" id="stale" hidden></div>
   <div class="rpanel" id="rpanel" role="status" hidden></div>
+  <div class="rpanel" id="lpanel" role="status" hidden></div>
   <section class="intro" id="intro" hidden>
     <h2>How to use this</h2>
     <ol>
@@ -1167,7 +1168,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       keep={key:act.closest('[data-key]').dataset.key,field:act.dataset.field,pos:act.selectionStart};
     }
     var sp=SPORTS[S.sport];
-    var rec=(S.view==='record'), lvw=(S.view==='live'), slv=(S.view==='slip'); slipBar(); $('#recbtn').setAttribute('aria-pressed',String(rec)); $('#livebtn').setAttribute('aria-pressed',String(lvw)); 
+    var rec=(S.view==='record'), lvw=(S.view==='live'), slv=(S.view==='slip'); slipBar(); if(typeof lPanel==='function')lPanel(); $('#recbtn').setAttribute('aria-pressed',String(rec)); $('#livebtn').setAttribute('aria-pressed',String(lvw)); 
     if(sp.tabs.indexOf(S.tab)<0)S.tab=sp.tabs.indexOf('probable')>=0?'probable':sp.tabs[0];
     $('#sports').innerHTML=Object.keys(SPORTS).map(function(k){return '<button class="sport" data-sport="'+k+'" aria-pressed="'+(k===S.sport)+'">'+SPORTS[k].label+'</button>'}).join('');
     $('#tabs').innerHTML=sp.tabs.map(function(tb){var sel=(tb===S.tab&&!rec&&!lvw&&!slv);return '<button class="tab" role="tab" data-tab="'+tb+'" aria-selected="'+sel+'"><span class="ico">'+ICON[tb]+'</span><span class="lab">'+((sp.names&&sp.names[tb])||DOCKNAME[tb])+'</span>'+(tb==='best'?'<span class="n" id="n-best">0</span>':'')+'</button>'}).join('');
@@ -1391,15 +1392,39 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     var changed=!LV||LV.generated_at!==d.generated_at||LV.tracking_until!==d.tracking_until; LV=d; liveBadge();
     if(changed&&(S.view==='live'||(S.tab==='matches'&&!S.view&&cur&&!S.match)||S.lm)){var a=document.activeElement; if(!(a&&a.id==='q'))render();}
   }
-  function trackingOn(){return !!(LV&&LV.tracking_until&&Date.parse(LV.tracking_until)>Date.now());}
-  function trackWait(){try{return Math.max(0,300000-(Date.now()-(parseInt(localStorage.getItem('propfinder-track')||'0',10)||0)))}catch(e){return 0}}
+  function trackingOn(){return !!(LV&&LV.tracking_until&&Date.parse(LV.tracking_until)>Date.now()&&Date.now()-Date.parse(LV.generated_at)<6*60000);}   // a run that stopped without switching itself off goes stale after 6 minutes
+  function trackWait(){var a=0;try{a=parseInt(localStorage.getItem('propfinder-track')||'0',10)||0}catch(e){}if(!a)return 0;if(!trackPending())return 0;return Math.max(0,240000-(Date.now()-a))}   // after a tap, wait 4 minutes before allowing another, and only while the first has not shown up
+  var LREF=null, PMS=(window.__PF_POLL_MS||20000);
   function liveDb(){
     try{var c=window.claude; if(!(c&&c.use))return;
-      c.use('db').then(function(db){ if(!db||!db.doc)return; var ref=db.doc('live/current'); if(!ref.onSnapshot)return;
-        ref.onSnapshot(function(snap){ if(snap&&snap.exists){ try{setLV(JSON.parse(JSON.stringify(snap.data())));}catch(e){} } },function(){});
+      c.use('db').then(function(db){ if(!db||!db.doc)return; var ref=db.doc('live/current'); LREF=ref;
+        if(ref.onSnapshot)ref.onSnapshot(function(snap){ if(snap&&snap.exists){ try{setLV(JSON.parse(JSON.stringify(snap.data())));}catch(e){} } },function(){});
       },function(){});
     }catch(e){}
   }
+  /* If the live push ever goes quiet in a viewer, ask for the document directly while tracking is on or has just been requested. */
+  function lvPoll(){
+    if(!LREF||!LREF.get||document.hidden)return;
+    if(!(trackPending()||trackingOn()||(LV&&Date.now()-Date.parse(LV.generated_at)<10*60000&&liveCount())))return;
+    LREF.get().then(function(snap){ if(snap&&snap.exists){ try{setLV(JSON.parse(JSON.stringify(snap.data())));}catch(e){} } },function(){});
+  }
+  setInterval(lvPoll,PMS);
+  function trackAt(){try{return parseInt(localStorage.getItem('propfinder-track')||'0',10)||0}catch(e){return 0}}
+  function trackPending(){var a=trackAt();return a>0&&Date.now()-a<12*60000&&!(LV&&Date.parse(LV.generated_at)>a&&LV.tracking_until&&Date.parse(LV.tracking_until)>a)}
+  function lPanel(){            // feedback for the live-tracking buttons, on every screen (the Live screen has its own)
+    var el=$('#lpanel'); if(!el)return;
+    var html='',kind='';
+    if(S.view==='live'){el.hidden=true;return;}
+    if(lbusy){html='Starting live tracking\u2026';}
+    else if(lmsg&&lmsg.kind==='bad'){html=esc(lmsg.text);kind='bad';}
+    else if(trackPending()){
+      var wait=Date.now()-trackAt();
+      html=wait<4*60000?'<b>Live tracking requested at '+hhmm(trackAt())+'.</b> The first update usually arrives within a minute or two, then every 2 minutes.':'<b>No update has arrived yet.</b> It can take a few minutes to start. If nothing changes, reload the page and try again.';
+      kind=wait<4*60000?'good':'bad';
+    }
+    el.hidden=!html; el.className='rpanel'+(kind?' '+kind:''); el.innerHTML=html;
+  }
+  setInterval(lPanel,3000);
   function liveCount(){return LV?LV.games.filter(function(g){return g.state==='in'}).length:0}
   function liveBadge(){var b=$('#livebtn'); if(!b)return; var n=liveCount(); b.innerHTML='<span class="ico">'+ICON.live+'</span><span class="lab">Live</span>'+(n?'<span class="n">'+n+'</span>':'');}
   function lvAge(){if(!LV)return null;return Math.round((Date.now()-new Date(LV.generated_at).getTime())/60000)}
@@ -1418,7 +1443,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     var h='', age=lvAge(), wait=lvWait();
     var tr=trackingOn(), tw=trackWait();
     var top='<div class="rpanel'+(lmsg&&lmsg.kind?' '+lmsg.kind:'')+'" role="status"><span>'+
-      (lbusy?'Starting\u2026':lmsg?esc(lmsg.text):tr?'<b>Live tracking is on</b> until '+hhmm(Date.parse(LV.tracking_until))+'. Scores as of '+hhmm(Date.parse(LV.generated_at))+(age>=1?' ('+age+' min ago)':'')+' and refresh about every 2 minutes.':wait>0?'Fresh scores were requested at '+hhmm(lvLast())+'. They appear here by themselves in about 1\u20132 minutes.':
+      (lbusy?'Starting\u2026':lmsg?esc(lmsg.text):(!tr&&trackPending())?'<b>Live tracking requested at '+hhmm(trackAt())+'.</b> The first update usually arrives within a minute or two.':tr?'<b>Live tracking is on</b> until '+hhmm(Date.parse(LV.tracking_until))+'. Scores as of '+hhmm(Date.parse(LV.generated_at))+(age>=1?' ('+age+' min ago)':'')+' and refresh about every 2 minutes.':wait>0?'Fresh scores were requested at '+hhmm(lvLast())+'. They appear here by themselves in about 1\u20132 minutes.':
         (LV?'Scores as of '+hhmm(Date.parse(LV.generated_at))+(age>=1?' ('+age+' min ago)':'')+'. ':'No scores loaded yet. ')+'This page cannot watch games by itself. Start live tracking while a game is on, or update once.')+'</span>'+
       (tr?'':'<div class="rrow"><button type="button" class="primary" data-lv="track"'+(lbusy||tw>0||!rmcp?' disabled':'')+'>Keep scores live (90 min)</button><button type="button" data-lv="update"'+(lbusy||wait>0||!rmcp?' disabled':'')+'>Update once</button></div>')+'</div>';
     if(!LV)return top+'<div class="empty"><strong>No scores yet</strong>Tap Update scores, or wait for the next refresh.</div>';
@@ -1447,8 +1472,8 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     lbusy=true; lmsg=null; render();
     rmcp.callTool(RF.server,RF.tool,{trigger_id:LF.track,text:'Run started from the Keep scores live button on the page.'}).then(function(){
       try{localStorage.setItem('propfinder-track',String(Date.now()))}catch(e){}
-      lbusy=false; lmsg={kind:'good',text:'Live tracking is starting. Scores should begin updating within 1 to 2 minutes and then refresh about every 2 minutes for 90 minutes.'}; render();
-    },function(e){lbusy=false; lmsg=rError(e&&e.code); lmsg.text=lmsg.text.replace(/refresh/g,'live tracking'); render();});
+      lbusy=false; lmsg=null; render(); lPanel(); setTimeout(lvPoll,15000);
+    },function(e){lbusy=false; lmsg=rError(e&&e.code); lmsg.text=lmsg.text.replace(/Refresh now/g,'Keep scores live').replace(/refresh/g,'live tracking'); render(); lPanel();});
   }
   setInterval(function(){if(!document.hidden&&(S.view==='live'||(S.tab==='matches'&&!S.view)))loadLive();},45000);
   document.addEventListener('visibilitychange',function(){if(!document.hidden&&S.view==='live')loadLive();});
