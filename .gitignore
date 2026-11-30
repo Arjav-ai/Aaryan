@@ -6,3 +6,4 @@ data/nba.sqlite
 data/*.tmp
 .env
 undefined/
+data/prediction_log_published.json

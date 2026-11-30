@@ -42,8 +42,27 @@ def game_entry(sport, g):
     return e
 
 
+PUBLISHED = Path("data/prediction_log_published.json")   # the copy on the page, fetched by the scheduled run before refreshing
+
+
+def merge(a: dict, b: dict) -> dict:
+    """Union of two logs. Scheduled runs cannot push to GitHub, so the newest log lives on the published page; the
+    repository copy may be older or newer. For a game in both, the entry saved last ('at') wins, with its props."""
+    out = {"games": dict(a["games"]), "props": dict(a["props"])}
+    for k, e in b["games"].items():
+        if k not in out["games"] or e.get("at", "") > out["games"][k].get("at", ""):
+            out["games"][k] = e
+            out["props"][k] = b["props"].get(k, [])
+    return out
+
+
 def main():
     log = json.loads(LOG.read_text()) if LOG.exists() else {"games": {}, "props": {}}
+    if PUBLISHED.exists():
+        try:
+            log = merge(log, json.loads(PUBLISHED.read_text()))
+        except (ValueError, KeyError) as err:
+            print(f"published prediction log unreadable, ignored ({err})")
     now = dt.datetime.now(dt.timezone.utc)
     added = 0
     for sport, path in FILES.items():
@@ -58,6 +77,7 @@ def main():
                 continue                                # already started: keep what was logged before
             e = game_entry(sport, g)
             if e:
+                e["at"] = now.isoformat(timespec="seconds")
                 key = f"{sport}:{g['id']}"; log["games"][key] = e; upcoming[str(g["id"])] = key; added += 1
         for key in {k for k in upcoming.values()}:
             log["props"][key] = []                      # rebuilt below from the current file
