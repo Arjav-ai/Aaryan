@@ -8,23 +8,34 @@
 set -uo pipefail
 export PYTHONPATH=src
 PY=python3
-step() { echo; echo "=== $1"; }
+step() { echo; echo "=== $1  (at $(( $(date +%s) - ${T0:-$(date +%s)} ))s)"; }
+T0=$(date +%s)
+ts() { "$@"; local rc=$?; echo "  [${3:-$1} took $(( $(date +%s) - ${_t:-$T0} ))s]"; return $rc; }   # per-step timing in the log
+t() { _t=$(date +%s); ts "$@"; }
 nba_ok=1; soccer_ok=1; us_ok=1; tennis_ok=1
 
 step "Restore saved database";   $PY -m betsuggester.dbtools restore || { echo "REFRESH FAILED: cannot restore database"; exit 1; }
-# The two sports are independent, so they run side by side (about half the waiting time).
+# The sports are independent, so they run side by side. The model training inside each one uses several processor
+# cores; left alone, four of them fighting over the same cores ran 7x slower than one after the other. So each gets a
+# fixed share of the cores (OMP_NUM_THREADS) and threads do not spin while waiting (OMP_WAIT_POLICY).
+export OMP_WAIT_POLICY=PASSIVE
+NC=$(nproc 2>/dev/null || echo 4); HALF=$(( NC > 3 ? NC / 2 : 1 ))
 tmp=$(mktemp -d)
 (
-  $PY -m betsuggester.ingest 2027 && $PY -m betsuggester.predict
+  export OMP_NUM_THREADS=$HALF
+  t $PY -m betsuggester.nba_espn_ingest && t $PY -m betsuggester.predict
 ) > $tmp/nba.log 2>&1 && touch $tmp/nba.ok &
 (
-  $PY -m betsuggester.soccer_ingest 202508 && $PY -m betsuggester.soccer_predict
+  export OMP_NUM_THREADS=$HALF
+  t $PY -m betsuggester.soccer_ingest 202508 && t $PY -m betsuggester.soccer_predict
 ) > $tmp/soccer.log 2>&1 && touch $tmp/soccer.ok &
 (
-  $PY -m betsuggester.us_ingest && $PY -m betsuggester.us_predict
+  export OMP_NUM_THREADS=1
+  t $PY -m betsuggester.us_ingest && t $PY -m betsuggester.us_predict
 ) > $tmp/us.log 2>&1 && touch $tmp/us.ok &
 (
-  $PY -m betsuggester.tennis_ingest && $PY -m betsuggester.tennis_predict
+  export OMP_NUM_THREADS=1
+  t $PY -m betsuggester.tennis_ingest && t $PY -m betsuggester.tennis_predict
 ) > $tmp/tennis.log 2>&1 && touch $tmp/tennis.ok &
 wait
 step "NBA: new games and predictions";      tail -n 12 $tmp/nba.log;    [ -f $tmp/nba.ok ] && nba_ok=1 || { echo "NBA refresh failed (kept the previous predictions)"; nba_ok=0; }

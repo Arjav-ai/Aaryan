@@ -1,5 +1,7 @@
 """Build one row per player-game using ONLY information known before tip-off."""
 import io
+import json
+from pathlib import Path
 from functools import lru_cache
 
 import numpy as np
@@ -12,9 +14,11 @@ POS_GROUP = {"PG": 0, "SG": 0, "SF": 1, "PF": 1, "C": 2}   # 0 = guards, 1 = for
 POS_SEASONS = (2024, 2025, 2026, 2027)                                  # oldest first so the newest listing wins
 
 
-@lru_cache(maxsize=1)
-def positions() -> dict:
-    """player name -> position group, from Basketball-Reference season tables (2 cached pages)."""
+POS_FILE = Path("data/nba_positions.json")   # saved in the repository so a refresh never needs Basketball-Reference
+
+
+def positions_from_bbr() -> dict:
+    """player name -> position group, from Basketball-Reference season tables (only used to build POS_FILE)."""
     from . import bbr
     out = {}
     for season in POS_SEASONS:
@@ -26,7 +30,17 @@ def positions() -> dict:
         for name, pos in zip(t["Player"], t["Pos"]):
             g = POS_GROUP.get(str(pos).split("-")[0])
             if g is not None:
-                out[name] = g
+                out[bbr.unmangle(name)] = g
+    return out
+
+
+@lru_cache(maxsize=1)
+def positions() -> dict:
+    """player name -> position group (0 guards, 1 forwards, 2 centres). New players are added by nba_espn_ingest from ESPN."""
+    if POS_FILE.exists():
+        return json.loads(POS_FILE.read_text())
+    out = positions_from_bbr()
+    POS_FILE.write_text(json.dumps(out, ensure_ascii=False, sort_keys=True, indent=0))
     return out
 
 
@@ -45,27 +59,29 @@ def add_features(df: pd.DataFrame, stat: str = "pts") -> pd.DataFrame:
     df = df.sort_values(["player", "date", "game_id"]).copy()
     g = df.groupby("player", group_keys=False)
 
-    def roll(col, n):  # average of the previous n games (never includes today's game)
-        return g[col].transform(lambda s: s.shift(1).rolling(n, min_periods=3).mean())
+    def roll(col, n, minp=3):  # average of the previous n games (never includes today's game); vectorised
+        s = g[col].shift(1)
+        return s.groupby(df["player"], sort=False).rolling(n, min_periods=minp).mean().reset_index(level=0, drop=True)
 
     df["stat_avg5"], df["stat_avg10"] = roll(stat, 5), roll(stat, 10)
     df["min_avg5"], df["min_avg10"] = roll("minutes", 5), roll("minutes", 10)
-    df["stat_std10"] = g[stat].transform(lambda s: s.shift(1).rolling(10, min_periods=5).std())
-    df["stat_career_avg"] = g[stat].transform(lambda s: s.shift(1).expanding().mean())
+    df["stat_std10"] = g[stat].shift(1).groupby(df["player"], sort=False).rolling(10, min_periods=5).std().reset_index(level=0, drop=True)
+    df["stat_career_avg"] = g[stat].shift(1).groupby(df["player"], sort=False).expanding().mean().reset_index(level=0, drop=True)
     df["games_prior"] = g.cumcount()
-    df["rest_days"] = g["date"].transform(lambda s: s.diff().dt.days).clip(upper=7)
+    df["rest_days"] = g["date"].diff().dt.days.clip(upper=7)
     df["per_min10"] = df["stat_avg10"] / df["min_avg10"].clip(lower=1)
 
     # How much does the opponent allow? Average of what opposing players scored vs them, last 15 games.
     team_game = df.groupby(["opp", "date", "game_id"], as_index=False)[stat].sum(min_count=1).sort_values("date")
-    team_game["opp_allowed15"] = team_game.groupby("opp")[stat].transform(
-        lambda s: s.shift(1).rolling(15, min_periods=5).mean())
+    team_game["opp_allowed15"] = (team_game.groupby("opp", sort=False)[stat].shift(1).groupby(team_game["opp"], sort=False)
+                                  .rolling(15, min_periods=5).mean().reset_index(level=0, drop=True))
     df = df.merge(team_game[["opp", "game_id", "opp_allowed15"]], on=["opp", "game_id"], how="left")
     # Defence against this kind of player: what the opponent has allowed to guards / forwards / centres lately.
     df["pos_code"] = df["player"].map(positions()).fillna(1).astype(int)   # unknown players -> forwards
     tp = df.groupby(["opp", "pos_code", "date", "game_id"], as_index=False)[stat].sum(min_count=1).sort_values("date")
-    tp["opp_pos_allowed15"] = tp.groupby(["opp", "pos_code"])[stat].transform(
-        lambda s: s.shift(1).rolling(15, min_periods=5).mean())
+    k = tp["opp"] + "|" + tp["pos_code"].astype(str)
+    tp["opp_pos_allowed15"] = (tp.groupby(k, sort=False)[stat].shift(1).groupby(k, sort=False)
+                               .rolling(15, min_periods=5).mean().reset_index(level=0, drop=True))
     df = df.merge(tp[["opp", "pos_code", "game_id", "opp_pos_allowed15"]], on=["opp", "pos_code", "game_id"], how="left")
     df = add_absence_features(df, stat)
     return df.sort_values(["date", "game_id"]).reset_index(drop=True)
@@ -99,18 +115,21 @@ def add_absence_features(df: pd.DataFrame, stat: str) -> pd.DataFrame:
     """For every team-game: which regular rotation players (from the last 10 team games) did NOT play?"""
     df = df.sort_values(["date", "game_id"]).copy()
     g = df.groupby("player")
-    df["min_post10"] = g["minutes"].transform(lambda s: s.rolling(10, min_periods=3).mean())
-    df["stat_post10"] = g[stat].transform(lambda s: s.rolling(10, min_periods=3).mean())
+    df["min_post10"] = g["minutes"].rolling(10, min_periods=3).mean().reset_index(level=0, drop=True)
+    df["stat_post10"] = g[stat].rolling(10, min_periods=3).mean().reset_index(level=0, drop=True)
     rows = []
     POS = positions()
-    for team, tdf in df.groupby("team"):
-        by_game = {gid: grp for gid, grp in tdf.groupby("game_id", sort=False)}
-        games = list(by_game)  # chronological: df is sorted by date
-        for i, gid in enumerate(games):
-            history = [t for gj in games[max(0, i - ABSENCE_WINDOW):i]
-                       for t in by_game[gj][["player", "min_post10", "stat_post10"]].itertuples(index=False, name=None)]
+    for team, tdf in df.groupby("team", sort=False):
+        # one plain list per game, built once (slicing the frame 10 times per game was the slow part)
+        gids, per_game = [], {}
+        for gid, p, mn, st in zip(tdf.game_id.to_numpy(), tdf.player.to_numpy(), tdf.min_post10.to_numpy(), tdf.stat_post10.to_numpy()):
+            if gid not in per_game:
+                per_game[gid] = []; gids.append(gid)
+            per_game[gid].append((p, mn, st))
+        for i, gid in enumerate(gids):
+            history = [t for gj in gids[max(0, i - ABSENCE_WINDOW):i] for t in per_game[gj]]
             rotation = rotation_snapshot(history)
-            missing = set(rotation) - set(by_game[gid].player)
+            missing = set(rotation) - {t[0] for t in per_game[gid]}
             rows.append({"team": team, "game_id": gid, **absence_numbers(rotation, missing, POS)})
     df = df.merge(pd.DataFrame(rows), on=["team", "game_id"], how="left")
     # minutes missing at this player's own position (the minutes most likely to go to him)

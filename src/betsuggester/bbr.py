@@ -38,6 +38,7 @@ def fetch(path: str) -> str | None:
         raise RuntimeError("Rate-limited by Basketball-Reference; wait a few minutes and re-run.")
     resp.raise_for_status()
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    resp.encoding = "utf-8"   # the site does not name its encoding; requests guessed Latin-1 and garbled accented names
     cache_file.write_text(resp.text, encoding="utf-8")
     return resp.text
 
@@ -75,6 +76,14 @@ def _minutes(value) -> float | None:
     return None
 
 
+def unmangle(name: str) -> str:
+    """Undo UTF-8-read-as-Latin-1 garbling ('JokiÄ\x87' -> 'Jokić'); a name that is not garbled comes back unchanged."""
+    try:
+        return name.encode("latin-1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return name
+
+
 def parse_boxscore(html: str, game_id: str) -> list[dict]:
     """One row per player who actually played, for both teams."""
     home_code = game_id[-3:]
@@ -91,7 +100,7 @@ def parse_boxscore(html: str, game_id: str) -> list[dict]:
                 "game_id": game_id,
                 "team": code,
                 "is_home": int(code == home_code),
-                "player": r["player"],
+                "player": unmangle(r["player"]),
                 "minutes": minutes,
                 "pts": int(r["PTS"]), "reb": int(r["TRB"]), "ast": int(r["AST"]),
                 "fg3": int(r["3P"]), "stl": int(r["STL"]), "blk": int(r["BLK"]), "tov": int(r["TOV"]),

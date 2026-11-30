@@ -51,9 +51,10 @@ async function fresh(b, opts={}) {
   await p.selectOption('#game','all');
 
   // 5 search
-  await p.fill('#q','wemban'); await p.waitForTimeout(1000);
+  const who = (await cards(p).locator('.name').first().innerText()).split(' ').pop();   // a player who is on tonight's list
+  const q = who.slice(0, 5); await p.fill('#q', q); await p.waitForTimeout(1000);
   const names = await cards(p).locator('.name').allInnerTexts();
-  ok('player search', names.length>0 && names.every(n=>/wemban/i.test(n)), names.join(','));
+  ok('player search', names.length>0 && names.every(n=>n.toLowerCase().includes(q.toLowerCase())), q+': '+names.join(','));
   await p.fill('#q','zzzzqq'); await p.waitForTimeout(1000);
   ok('search no match shows empty message', /No props match/.test(await p.locator('#list').innerText()));
   await p.fill('#q',''); await p.waitForTimeout(1000);

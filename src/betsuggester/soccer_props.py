@@ -40,28 +40,35 @@ def load_player_games() -> pd.DataFrame:
     return df
 
 
+def _prev_roll(df, key, col, n, minp):
+    """Mean of the previous n values of col within each key group (today's value excluded). Same result as
+    groupby().transform(lambda s: s.shift(1).rolling(n, min_periods=minp).mean()), but done in one vectorised pass."""
+    s = df.groupby(key, sort=False)[col].shift(1)
+    return s.groupby(df[key], sort=False).rolling(n, min_periods=minp).mean().reset_index(level=0, drop=True)
+
+
 def add_features(df: pd.DataFrame, stat: str) -> pd.DataFrame:
     """Only information known before kick-off goes into a row's features."""
     df = df.sort_values(["date", "match_id"]).copy()
     g = df.groupby("player_id")
-    roll = lambda col, n: g[col].transform(lambda s: s.shift(1).rolling(n, min_periods=3).mean())
+    roll = lambda col, n: _prev_roll(df, "player_id", col, n, 3)
     df["stat_avg5"], df["stat_avg10"] = roll(stat, 5), roll(stat, 10)
-    df["stat_career_avg"] = g[stat].transform(lambda s: s.shift(1).expanding().mean())
+    df["stat_career_avg"] = g[stat].shift(1).groupby(df["player_id"], sort=False).expanding().mean().reset_index(level=0, drop=True)
     df["start_rate5"], df["start_rate10"] = roll("starter", 5), roll("starter", 10)
     df["games_prior"] = g.cumcount()
-    df["rest_days"] = g["date"].transform(lambda s: s.diff().dt.days).clip(upper=14)
-    last_pos = g["pos_c"].transform(lambda s: s.shift(1).ffill())
+    df["rest_days"] = g["date"].diff().dt.days.clip(upper=14)
+    last_pos = g["pos_c"].shift(1).groupby(df["player_id"], sort=False).ffill()
     df["pos_code"] = last_pos.fillna(df["pos_c"]).fillna(2)
 
     tm = df.drop_duplicates(["team_id", "match_id"])[["team_id", "match_id", "date", "team_goals", "opp_goals"]].sort_values("date")
     tg = tm.groupby("team_id")
-    tm["gf10"] = tg["team_goals"].transform(lambda s: s.shift(1).rolling(10, min_periods=3).mean())
-    tm["ga10"] = tg["opp_goals"].transform(lambda s: s.shift(1).rolling(10, min_periods=3).mean())
+    tm["gf10"] = _prev_roll(tm, "team_id", "team_goals", 10, 3)
+    tm["ga10"] = _prev_roll(tm, "team_id", "opp_goals", 10, 3)
     df = df.merge(tm[["team_id", "match_id", "gf10"]].rename(columns={"gf10": "team_gf10"}), on=["team_id", "match_id"], how="left")
     df = df.merge(tm[["team_id", "match_id", "ga10"]].rename(columns={"team_id": "opp_id", "ga10": "opp_ga10"}), on=["opp_id", "match_id"], how="left")
     # what the opponent has been allowing of this stat (per match, whole team)
     allowed = df.groupby(["opp_id", "match_id", "date"], as_index=False)[stat].sum(min_count=1).sort_values("date")
-    allowed["opp_allowed15"] = allowed.groupby("opp_id")[stat].transform(lambda s: s.shift(1).rolling(15, min_periods=5).mean())
+    allowed["opp_allowed15"] = _prev_roll(allowed, "opp_id", stat, 15, 5)
     df = df.merge(allowed[["opp_id", "match_id", "opp_allowed15"]], on=["opp_id", "match_id"], how="left")
     return df.sort_values(["date", "match_id"]).reset_index(drop=True)
 

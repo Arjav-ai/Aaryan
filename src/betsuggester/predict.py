@@ -141,12 +141,15 @@ def main():
         cand = feats[feats.game_id.str.startswith("UPC_")]
         cand = cand[(cand.games_prior >= 5) & (cand.min_avg10 >= 15)].dropna(subset=FEATURES)
         cand = cand.assign(mu=model.mean(cand))
+        # each candidate's last five results, looked up once (a per-player filter on the whole history was the slow part)
+        sub = hist[hist.player.isin(set(cand.player))].sort_values("date", kind="stable")
+        last5 = {k: v[stat].tail(5).astype(int).tolist() for k, v in sub.groupby("player", sort=False)}
         for _, r in cand.iterrows():
             key = (r["_gid"], r.player)
             p = players.setdefault(key, {
                 "name": r.player, "team": r.team, "opp": next(x for x in (g["away"] if g["home"] == r.team else g["home"] for g in games if g["id"] == r["_gid"])),
                 "home": bool(r.is_home), "game": r["_gid"], "minutes": round(float(r.min_avg10), 1), "stats": {}})
-            recent = hist[hist.player == r.player].sort_values("date")[stat].tail(5).astype(int).tolist()
+            recent = last5.get(r.player, [])
             p["stats"][stat] = {"mu": round(float(r.mu), 2), "alpha": round(float(model.alpha), 4),
                                 "avg10": round(float(r.stat_avg10), 1), "last5": recent}
         print(f"{stat}: {len(cand)} players, spread alpha={model.alpha:.3f}")

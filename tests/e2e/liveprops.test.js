@@ -43,6 +43,7 @@ async function open(b, live) {
   }
   ok('chance of the final total going over matches an independent Gamma-Poisson calculation (8 rows)', allok, det.join(' ; '));
   // a player who is ahead of pace has a higher projected final than the pre-game expectation
+  if (await p.locator('[data-lpall]').count()) { await p.click('[data-lpall]'); await p.waitForTimeout(200); }   // the player may be below the first 12 rows
   const p0 = gp[0]; const meta0 = await p.locator('.lprow', { hasText: p0.name }).filter({ hasText: 'Points' }).first().locator('.meta').innerText();
   const pace = parseFloat(/on pace for ([\d.]+)/.exec(meta0)[1]);
   ok(`${p0.name}: 14 points at halftime puts him on pace above his pre-game ${p0.stats.pts.mu}`, pace > p0.stats.pts.mu, meta0);

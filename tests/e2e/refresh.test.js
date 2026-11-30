@@ -22,7 +22,7 @@ const calls = p => p.evaluate(()=>window.__calls);
   // 2. normal flow
   p = await page(b); ok('button visible with the connector', await p.locator('#rbtn').isVisible() && (await p.locator('#rbtn').innerText())==='Refresh now');
   await p.click('#rbtn'); ok('tapping asks first (nothing started yet)', await p.locator('#rpanel').isVisible() && /Start a refresh now/.test(await p.locator('#rpanel').innerText()) && (await calls(p)).length===0);
-  ok('confirm explains time and usage', /10 minutes/.test(await p.locator('#rpanel').innerText()) && /usage/.test(await p.locator('#rpanel').innerText()));
+  ok('confirm explains time and usage', /3 minutes/.test(await p.locator('#rpanel').innerText()) && /usage/.test(await p.locator('#rpanel').innerText()));
   await p.click('[data-r=cancel]'); ok('Cancel closes it, still nothing started', !(await p.locator('#rpanel').isVisible()) && (await calls(p)).length===0);
   await p.click('#rbtn'); await p.dblclick('[data-r=start]'); await p.waitForTimeout(500);
   const c = await calls(p);
@@ -34,7 +34,7 @@ const calls = p => p.evaluate(()=>window.__calls);
   await p.reload(); await p.waitForSelector('#list article.card'); await p.waitForTimeout(300);
   ok('after a reload it still remembers (no second run possible)', await p.locator('#rbtn').isDisabled() && (await calls(p)).length===0 && /was started at/.test(await p.locator('#rpanel').innerText()));
   await p.click('#rbtn',{force:true}).catch(()=>{}); ok('tapping the disabled button does nothing', (await calls(p)).length===0);
-  p = await page(b,{store:Date.now()-11*60000}); ok('enabled again after 10 minutes', !(await p.locator('#rbtn').isDisabled()) && (await p.locator('#rbtn').innerText())==='Refresh now');
+  p = await page(b,{store:Date.now()-6*60000}); ok('enabled again after 5 minutes', !(await p.locator('#rbtn').isDisabled()) && (await p.locator('#rbtn').innerText())==='Refresh now');
   // 3. fresh data hint
   p = await page(b,{fresh:true}); await p.click('#rbtn'); ok('says so when the data is already fresh', /only \d+ minutes old/.test(await p.locator('#rpanel').innerText()), (await p.locator('#rpanel').innerText()).replace(/\n/g,' '));
   // 4. every failure type

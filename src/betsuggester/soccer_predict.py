@@ -95,12 +95,15 @@ def main():
         cand = feats[feats.match_id.astype(str).str.startswith("UPC_")]
         cand = regulars(cand, stat).dropna(subset=REQUIRED)
         cand = cand.assign(mu=model.mean(cand))
+        # each candidate's last five results, looked up once (a per-player filter on the whole history was the slow part)
+        sub = hist[hist.player_id.isin(set(cand.player_id))].sort_values("date", kind="stable")
+        last5 = {k: v[stat].tail(5).astype(int).tolist() for k, v in sub.groupby("player_id", sort=False)}
         for _, r in cand.iterrows():
             key = (r["_gid"], r.player_id)
             p = players.setdefault(key, {"name": r.player, "team": r.team, "home": bool(r.is_home), "game": r["_gid"],
                                          "opp": next(g["away"] if g["home_id"] == r.team_id else g["home"] for g in games if g["id"] == r["_gid"]),
                                          "tag": f"Started {int(round(r.start_rate10 * 10))} of last 10", "stats": {}})
-            recent = hist[hist.player_id == r.player_id].sort_values("date")[stat].tail(5).astype(int).tolist()
+            recent = last5.get(r.player_id, [])
             p["stats"][stat] = {"mu": round(float(r.mu), 3), "alpha": round(float(model.alpha), 4), "avg10": round(float(r.stat_avg10), 2), "last5": recent}
         print(f"{stat}: {len(cand)} players, alpha={model.alpha:.3f}")
 

@@ -201,3 +201,16 @@ Every prop row has three boxes: Line offered, Over odds, Under odds. Type what t
 
 - **Team goals:** each team's goals over/under a line (default 1.5, editable, whole lines can push) in Match bets, straight from the scoreline grid; tracked bets settle from the final score. No free price exists for these. Test: `tests/e2e/teamgoals.test.js`.
 - **Odds with every bet:** ESPN has no player-prop prices (checked again for NBA, NFL and soccer summaries). Real prices exist only for game markets; match rows now show DraftKings' moneyline price (and the draw price) in grey next to each team's win chance when ESPN lists one. Everything else shows its break-even ("fair") odds.
+
+## Faster refresh, ESPN for NBA games (30 Nov 2026)
+
+- **Refresh time:** about 70 seconds for the whole `scripts/refresh.sh` (was 6-12 minutes). Three causes, all fixed without changing any prediction (old and new code produce identical files, checked on the same database):
+  1. The "which teammates are missing" loop sliced the data 10 times per game, for every stat: rewritten with plain lists (31 s -> 3.6 s per stat).
+  2. Rolling averages used a slow per-player Python function: replaced by pandas' built-in grouped rolling (football: 10 s -> 1 s per stat), and each player's last five games are looked up once instead of once per player.
+  3. The four sports run side by side, and each one's model training grabbed every processor core: they slowed each other down 7x. Each now gets a fixed share (`OMP_NUM_THREADS`), and the free odds pages are fetched 8 at a time (28 s -> 3 s).
+  The log now shows how long each step took.
+- **NBA games now come from ESPN** (`nba_espn_ingest.py`), not Basketball-Reference, which allows one page every 3.5 s and blocked the refresh with "403 Forbidden" on 30 Nov. Stored in Basketball-Reference's conventions (team codes, full names, player names matched with accents/suffixes ignored, nicknames matched by team + surname + first initial), so the history stays continuous. Checked against Basketball-Reference on 60 games: every score, point, rebound, assist and three identical; 3 steals differ by one; minutes are whole minutes. Test: `tests/nba_espn_check.py`.
+- **Player positions** are saved in `data/nba_positions.json`; new players get ESPN's position.
+- **Accented names fixed:** 39 players (Jokić, Dončić, Şengün...) were stored garbled ("JokiÄ‡") because Basketball-Reference pages were read with the wrong encoding. Repaired in the database and in the reader.
+- **More NBA history:** seasons 2023-24 and 2024-25 added (5,258 games). Tested on unseen games, more history improved the log-loss in 5 of 6 checks (points, rebounds, assists in two test periods; +0.001 to +0.004).
+- **Page:** "Refresh now" says about 3 minutes (cloud session start, download, refresh, publish) and can be tapped again after 5 minutes.

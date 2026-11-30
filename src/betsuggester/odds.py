@@ -62,30 +62,39 @@ def parse(comp: dict) -> dict | None:
 
 
 def attach():
+    """Fetch every needed scoreboard first (8 at a time: the slow part is waiting for ESPN), then attach prices to each file."""
+    from concurrent.futures import ThreadPoolExecutor
     now = dt.datetime.now(dt.timezone.utc)
+    files, need = {}, {}
     for sport, (path, espn_path, extra) in FILES.items():
         f = Path(path)
         if not f.exists():
             continue
-        d = json.loads(f.read_text())
-        books, fetched = {}, set()
+        d = json.loads(f.read_text()); files[sport] = (f, d)
         for g in d["games"]:
             start = dt.datetime.fromisoformat(g["start"].replace("Z", "+00:00"))
             if start <= now:
                 continue
             sp = espn_path or f"soccer/{g['league']}"
             for day in (start.date(), start.date() - dt.timedelta(days=1)):    # US evening games belong to the previous UTC date
-                if (sp, day) in fetched:
-                    continue
-                fetched.add((sp, day))
-                try:
-                    sb = espn.get(sp + "/scoreboard", ttl=0, dates=day.strftime("%Y%m%d"), limit=400, **extra)
-                except Exception as e:
-                    print(f"  {sport} {day}: skipped ({e})"); continue
-                for ev in sb.get("events", []):
-                    b = parse(ev["competitions"][0])
-                    if b:
-                        books[ev["id"]] = b
+                need[(sp, day)] = (sport, extra)
+
+    def fetch(k):
+        (sp, day), (sport, extra) = k
+        try:
+            return k[0], espn.get(sp + "/scoreboard", ttl=0, pace=False, dates=day.strftime("%Y%m%d"), limit=400, **extra)
+        except Exception as e:   # one bad page only costs that day's prices
+            print(f"  {sport} {day}: skipped ({e})"); return k[0], None
+
+    with ThreadPoolExecutor(8) as pool:
+        pages = dict(pool.map(fetch, need.items()))
+    books = {}
+    for sb in pages.values():
+        for ev in (sb or {}).get("events", []):
+            b = parse(ev["competitions"][0])
+            if b:
+                books[ev["id"]] = b
+    for sport, (f, d) in files.items():
         n = 0
         for g in d["games"]:
             if str(g["id"]) in books:

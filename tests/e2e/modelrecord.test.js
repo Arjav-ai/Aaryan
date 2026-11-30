@@ -4,6 +4,7 @@ const fs = require('fs');
 const URL = 'http://localhost:8765/index.html';
 const R = []; const ok = (n, c, x='') => R.push([c?'PASS':'FAIL', n, x]);
 const SC0 = JSON.parse(fs.readFileSync('/home/user/aaryan/data/scorecard.json','utf8'));
+Object.values(SC0.sports).forEach(x => { x.settled = 0; delete x.games; delete x.props; delete x.totals; });   // the 'nothing settled yet' state, whatever today's file holds
 const SC = JSON.parse(JSON.stringify(SC0));
 SC.sports.nfl = Object.assign(SC.sports.nfl, { settled: 12, logged: 14,
   games: { n: 12, winner_right: 0.75, brier: 0.18, brier_coin: 0.25, logloss: 0.5475, bins: [{ band: '0-30%', n: 3, said: 0.22, happened: 0.33 }, { band: '70-100%', n: 5, said: 0.8, happened: 0.8 }] },
