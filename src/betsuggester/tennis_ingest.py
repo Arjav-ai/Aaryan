@@ -11,7 +11,7 @@ from . import espn
 from .db import connect
 
 TOURS = ("atp", "wta")
-START = dt.date(2025, 1, 1)
+START = dt.date(2022, 1, 1)
 STEP = 4
 
 

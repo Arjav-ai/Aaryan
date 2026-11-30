@@ -36,7 +36,7 @@ TESTED = {
             "Props (7,400 player-games): chances matched what happened, but only slightly beat giving every player in a role the league average."],
     "cfb": ["Games (507 games): winner 68% (bookmaker 71%); margin miss 16.0 vs 15.1 points. Bookmaker lines are better.",
             "Props (10,000 player-games): chances matched what happened, but only slightly beat the league average for each role."],
-    "tennis": ["Match winner (2026, ATP 3,365 / WTA 5,509 matches): 63% / 62% winners picked; log-loss 0.637 / 0.641 (a coin flip is 0.693).",
+    "tennis": ["Match winner (2026, ATP 3,537 / WTA 5,740 matches; four seasons of history, men's surface layer): 64% / 64% winners picked; log-loss 0.628 / 0.627 (a coin flip is 0.693).",
                "Total games and handicap: matched near the middle of the range, 5-10 points off far from it. No bookmaker prices to compare with."],
     "football": ["1,400 matches: win/draw/loss probabilities clearly beat league-average guesses; total goals is the weakest market.",
                  "Shots and shots on target were well calibrated over 28,000 player-games; goals and assists are rougher."]}

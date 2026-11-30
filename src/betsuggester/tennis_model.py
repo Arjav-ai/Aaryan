@@ -29,34 +29,45 @@ def win_prob(d, scale):
     return 1.0 / (1.0 + math.exp(-scale * d))
 
 
+SURF_W = {"atp": 0.25, "wta": 0.0}   # weight of the court-surface layer (tested: +0.003 log-loss for the men, nothing for the women)
+
+
 class Elo:
     def __init__(self, tour):
-        self.r, self.n, self.scale = {}, {}, SCALE[tour]
+        self.r, self.n, self.scale, self.tour = {}, {}, SCALE[tour], tour
+        self.off = {}                       # (player, surface) -> rating points above/below his overall rating on that surface
 
-    def rating(self, pid):
-        return self.r.get(pid, 1500.0)
+    def rating(self, pid, surf=None):
+        return self.r.get(pid, 1500.0) + (self.off.get((pid, surf), 0.0) if surf else 0.0)
 
-    def predict(self, a, b):
-        return win_prob(self.rating(a) - self.rating(b), self.scale)
+    def predict(self, a, b, surf=None):
+        return win_prob(self.rating(a, surf) - self.rating(b, surf), self.scale)
 
-    def update(self, a, b, a_won: bool):
-        p = self.predict(a, b)
-        for pid, won in ((a, a_won), (b, not a_won)):
-            k = K0 / (self.n.get(pid, 0) + KN) ** KEXP
-            sign = 1.0 if pid == a else -1.0
+    def update(self, a, b, a_won: bool, surf=None):
+        pw = SURF_W[self.tour]
+        p_full = self.predict(a, b, surf if pw else None)
+        p = self.predict(a, b)              # the overall rating learns from the overall expectation, the surface layer from the full one
+        ka = K0 / (self.n.get(a, 0) + KN) ** KEXP; kb = K0 / (self.n.get(b, 0) + KN) ** KEXP
+        y = 1.0 if a_won else 0.0
+        if pw and surf:
+            self.off[(a, surf)] = self.off.get((a, surf), 0.0) + pw * ka * (y - p_full)
+            self.off[(b, surf)] = self.off.get((b, surf), 0.0) - pw * kb * (y - p_full)
+        for pid, won, k, sign in ((a, a_won, ka, 1.0), (b, not a_won, kb, -1.0)):
             self.r[pid] = self.rating(pid) + k * ((1.0 if won else 0.0) - (p if pid == a else 1 - p))
             self.n[pid] = self.n.get(pid, 0) + 1
 
 
 def walk_forward(df: pd.DataFrame, tour: str):
     """Predict every finished match from earlier ones only. -> DataFrame with p (chance player 1 wins)."""
+    from .tennis_surface import surface
     elo = Elo(tour); rows = []
     for r in df.itertuples(index=False):
         if r.state != "post" or r.winner == 0 or r.status in ("Walkover", "Canceled"):
             continue
-        p = elo.predict(r.p1_id, r.p2_id)
+        s = surface(r.tournament)
+        p = elo.predict(r.p1_id, r.p2_id, s)
         rows.append((r.match_id, r.date, p, int(r.winner == 1), min(elo.n.get(r.p1_id, 0), elo.n.get(r.p2_id, 0))))
-        elo.update(r.p1_id, r.p2_id, r.winner == 1)
+        elo.update(r.p1_id, r.p2_id, r.winner == 1, s)
     return pd.DataFrame(rows, columns=["match_id", "date", "p", "y", "min_n"]), elo
 
 
@@ -150,7 +161,7 @@ def sets_dist(hA, hB, best_of):
 
 # The simulation makes matches too competitive (it said 3 sets 47% of the time; 37% happened). A logistic correction a + b*logit(p),
 # fitted on 2025 matches and checked on 2026 (predicted 36.8% vs 37.3% happened for the men, 34.7% vs 35.1% for the women). Best-of-three only.
-SET_FIX = {"atp": {"over": (-0.458, 0.914), "set": (-0.128, 0.849)}, "wta": {"over": (-0.514, 1.061), "set": (-0.198, 0.871)}}
+SET_FIX = {"atp": {"over": (-0.445, 0.766), "set": (-0.179, 0.91)}, "wta": {"over": (-0.502, 1.051), "set": (-0.28, 0.958)}}   # refitted on 2022-2025: test 37.1% vs 36.9% (ATP), 34.5% vs 35.0% (WTA)
 
 
 def set_markets(p, tour, best_of):
@@ -169,8 +180,8 @@ def set_markets(p, tour, best_of):
 # Corrections found in tennis_backtest.py (fitted on 2025 matches, checked on 2026): the simulation runs high on total games and the
 # real distribution leans to the right (some matches go long), so the centre of the page's bell curve is moved to the median.
 # (tour, best_of) -> (shift in games, spread in games)
-TOTAL_FIX = {("atp", 3): (-3.29, 6.52), ("atp", 5): (-6.12, 10.37), ("wta", 3): (-3.37, 6.26)}
-MARGIN_SD_SCALE = {("atp", 3): 1.16, ("atp", 5): 1.24, ("wta", 3): 1.22}
+TOTAL_FIX = {("atp", 3): (-2.98, 6.48), ("atp", 5): (-4.06, 9.84), ("wta", 3): (-3.40, 6.13)}      # refitted on 2022-2025 matches
+MARGIN_SD_SCALE = {("atp", 3): 1.17, ("atp", 5): 1.22, ("wta", 3): 1.20}
 
 
 def _ndtr(z):

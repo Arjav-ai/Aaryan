@@ -11,6 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import tennis_model as T
+from .tennis_surface import surface
 
 OUT = Path("data/predictions_tennis.json")
 MIN_MATCHES = 4          # both players need this many matches in the data, otherwise the rating is a guess
@@ -27,7 +28,8 @@ def main():
         for r in up.itertuples(index=False):
             if elo.n.get(r.p1_id, 0) < MIN_MATCHES or elo.n.get(r.p2_id, 0) < MIN_MATCHES:
                 continue
-            p = elo.predict(r.p1_id, r.p2_id)
+            surf = surface(r.tournament)
+            p = elo.predict(r.p1_id, r.p2_id, surf)
             bo = int(r.best_of)
             mk = T.match_markets(p, tour, bo)
             sets = T.set_markets(p, tour, bo) if bo == 3 else None          # set markets are only built and tested for best-of-three
