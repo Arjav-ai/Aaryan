@@ -75,7 +75,7 @@ const pc = t => t.includes('90%+') ? 90 : (t.includes('<1%') ? 0 : parseInt(t.ma
   ok('props inside a match show an edge when odds are typed', /edge/.test(await srow.locator('.sres').innerText()), (await srow.locator('.sres').innerText()).replace(/\n/g,' '));
   await p.waitForTimeout(900);
   await p.click('button[data-mv=bets]'); await p.waitForSelector('.mk');
-  ok('Match bets view shows 4 markets', (await p.locator('.mk').count())===4);
+  ok('Match bets view shows 6 markets (result, handicap, total, two team-goals markets, both teams to score)', (await p.locator('.mk').count())===6);
   await p.click('[data-back]'); await p.waitForSelector('.mrow[data-open]');
   ok('Back returns to the full list', (await p.locator('.mrow[data-open]').count())===upcoming.length);
   // a match with no player data
