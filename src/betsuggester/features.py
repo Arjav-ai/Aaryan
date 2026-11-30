@@ -2,13 +2,14 @@
 import io
 from functools import lru_cache
 
+import numpy as np
 import pandas as pd
 
 from .db import connect
 
 
 POS_GROUP = {"PG": 0, "SG": 0, "SF": 1, "PF": 1, "C": 2}   # 0 = guards, 1 = forwards, 2 = centres
-POS_SEASONS = (2026, 2027)                                  # oldest first so the newest listing wins
+POS_SEASONS = (2024, 2025, 2026, 2027)                                  # oldest first so the newest listing wins
 
 
 @lru_cache(maxsize=1)
@@ -83,10 +84,15 @@ def rotation_snapshot(history_rows):
     return {p: v for p, v in latest.items() if v[0] >= ROTATION_MINUTES}
 
 
-def absence_numbers(rotation, missing_players):
-    """Total minutes / production of rotation players who will not play."""
+def absence_numbers(rotation, missing_players, pos=None):
+    """Total minutes / production of rotation players who will not play; with pos (player -> position group) also the
+    missing minutes per position group (out_min_g0 guards, _g1 forwards, _g2 centres)."""
     out = [rotation[p] for p in missing_players if p in rotation]
-    return {"out_min": sum(m for m, _ in out), "out_stat": sum(s for _, s in out), "n_out": len(out)}
+    res = {"out_min": sum(m for m, _ in out), "out_stat": sum(s for _, s in out), "n_out": len(out)}
+    if pos is not None:
+        for k in range(3):
+            res[f"out_min_g{k}"] = sum(rotation[p][0] for p in missing_players if p in rotation and pos.get(p, 1) == k)
+    return res
 
 
 def add_absence_features(df: pd.DataFrame, stat: str) -> pd.DataFrame:
@@ -96,6 +102,7 @@ def add_absence_features(df: pd.DataFrame, stat: str) -> pd.DataFrame:
     df["min_post10"] = g["minutes"].transform(lambda s: s.rolling(10, min_periods=3).mean())
     df["stat_post10"] = g[stat].transform(lambda s: s.rolling(10, min_periods=3).mean())
     rows = []
+    POS = positions()
     for team, tdf in df.groupby("team"):
         by_game = {gid: grp for gid, grp in tdf.groupby("game_id", sort=False)}
         games = list(by_game)  # chronological: df is sorted by date
@@ -104,8 +111,11 @@ def add_absence_features(df: pd.DataFrame, stat: str) -> pd.DataFrame:
                        for t in by_game[gj][["player", "min_post10", "stat_post10"]].itertuples(index=False, name=None)]
             rotation = rotation_snapshot(history)
             missing = set(rotation) - set(by_game[gid].player)
-            rows.append({"team": team, "game_id": gid, **absence_numbers(rotation, missing)})
-    return df.merge(pd.DataFrame(rows), on=["team", "game_id"], how="left")
+            rows.append({"team": team, "game_id": gid, **absence_numbers(rotation, missing, POS)})
+    df = df.merge(pd.DataFrame(rows), on=["team", "game_id"], how="left")
+    # minutes missing at this player's own position (the minutes most likely to go to him)
+    df["out_min_pos"] = np.select([df.pos_code == 0, df.pos_code == 2], [df.out_min_g0, df.out_min_g2], df.out_min_g1)
+    return df
 
 
 ALL_FEATURES_NOTE = None
