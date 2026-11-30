@@ -1029,12 +1029,12 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     if(t==='p'){
       var parts=key.split('|'), side=parts[parts.length-1], r=cur.ROWMAP[parts.slice(0,-1).join('|')]; if(!r)return null;
       var g=cur.GAMES[r.p.game], pr=propWin(r,st.line,side), mo=money(pr.win,pr.push,st.odds);
-      b.ty='prop';b.gk=gameKey(g);b.pl=r.p.name;b.st=r.stat;b.sd=side;b.p=mo.win;b.pr=pr.win;b.pp=pr.push;
+      b.ty='prop';b.gk=gameKey(g);b.gs=Date.parse(g.start)||null;b.pl=r.p.name;b.st=r.stat;b.sd=side;b.p=mo.win;b.pr=pr.win;b.pp=pr.push;
       b.lab=r.p.name+' '+side+' '+fmtLine(st.line)+' '+r.unit.toLowerCase();b.gl=gname(g)+' \u00b7 '+dayLabel(g);
     }else if(t==='m'){
       var q=key.split('|'), m=cur.GAMES[q[1]]; if(!m)return null;
       var pr2=gameProb(m,q[2],q[3],st.line), mo2=money(pr2.win,pr2.push,st.odds);
-      b.ty='game';b.gk=gameKey(m);b.kd=q[2];b.se=q[3]; if(q[2]==='tsets')b.ln=m.sets.line;b.p=mo2.win;b.pr=pr2.win;b.pp=pr2.push;
+      b.ty='game';b.gk=gameKey(m);b.gs=Date.parse(m.start)||null;b.kd=q[2];b.se=q[3]; if(q[2]==='tsets')b.ln=m.sets.line;b.p=mo2.win;b.pr=pr2.win;b.pp=pr2.push;
       b.lab=mLabel(m,q[2],q[3],st.line);b.gl=gname(m)+' \u00b7 '+dayLabel(m);
     }else{
       var o=key.split('|'), lg=cur.d.outrights[o[1]], tm=lg&&lg.teams.filter(function(x){return x.team_id===o[2]})[0]; if(!tm)return null;
@@ -1042,6 +1042,90 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       b.ty='outright';b.p=mo3.win;b.pr=tm[o[3]];b.pp=0;b.lab=tm.team+' \u00b7 '+mkLabel(o[1],o[3]).toLowerCase();b.gl=lg.name+' (decided at season end)';
     }
     return b;
+  }
+
+  /* ---------- Price log: every price you type (before the game starts) is saved with the model's chance at that moment and marked against
+     the result. Where both sides of a bet are typed, the bookmaker's own chance (margin removed) is compared with the model's. ---------- */
+  var PRICES=[], PSTORE='local', PDOC=null, PSAVING=false, PPEND=false, PTIMER={};
+  function pricesSaveLocal(){try{localStorage.setItem('propfinder-prices',JSON.stringify(PRICES))}catch(e){}}
+  function pricesSave(){
+    if(PSTORE!=='db'){pricesSaveLocal();return;}
+    if(PSAVING){PPEND=true;return;}
+    PSAVING=true;
+    PDOC.set({v:1,prices:PRICES}).then(function(){PSAVING=false;if(PPEND){PPEND=false;pricesSave();}},
+      function(){PSAVING=false;PPEND=false;PSTORE='local';pricesSaveLocal();});
+  }
+  function pricesLoad(){
+    var c=window.claude, local=function(){PSTORE='local';try{PRICES=JSON.parse(localStorage.getItem('propfinder-prices')||'[]')}catch(e){PRICES=[]}if(!Array.isArray(PRICES))PRICES=[];};
+    if(!(c&&c.use)){local();return;}
+    Promise.all([c.use('db'),c.use('user')]).then(function(r){
+      if(!r[0]||!r[1])throw new Error('no db');
+      return r[1].id().then(function(id){if(!id)throw new Error('no id');PDOC=r[0].doc('data/users/'+id+'/prices');return PDOC.get();});
+    }).then(function(snap){PSTORE='db';var d=snap.exists?snap.data():null;PRICES=d&&d.prices?JSON.parse(JSON.stringify(d.prices)):[];if(S.view==='record')render();}).catch(local);
+  }
+  function logPrice(k){clearTimeout(PTIMER[k]);PTIMER[k]=setTimeout(function(){logNow(k)},2500);}   // wait until typing stops
+  function logNow(k,now){
+    var b=makeBet(k); if(!b||b.ty==='outright'||!(b.od>1))return;
+    if(b.gs&&(now||Date.now())>=b.gs)return;            // after kick-off the price is an in-play one: not a fair comparison
+    b.k=k; delete b.id;
+    PRICES=PRICES.filter(function(x){return x.k!==k});  // one price per bet: the latest one typed
+    PRICES.push(b); if(PRICES.length>4000)PRICES=PRICES.slice(-4000);
+    pricesSave();
+  }
+  function priceOut(b){                                 // the result, frozen once known (results.json only keeps a few weeks)
+    if(b.out)return b.out;
+    var r=settle(b); if(r.s==='won'||r.s==='lost'||r.s==='push'||r.s==='void'){b.out={s:r.s,n:r.note};return b.out;}
+    return null;
+  }
+  function selOf(b){return b.ty==='prop'?b.sd:b.se}
+  function priceStats(){
+    var dirty=false, done=[], open=0;
+    PRICES.forEach(function(b){var had=!!b.out,o=priceOut(b);if(o&&!had)dirty=true;if(o&&o.s!=='void')done.push(b);else if(!o)open++;});
+    if(dirty)pricesSave();
+    var paper=done.filter(function(b){return b.p*b.od+b.pp-1>=0.03}), all=done;
+    function pl(xs){var u=0,w=0,l=0;xs.forEach(function(b){if(b.out.s==='won'){u+=b.od-1;w++}else if(b.out.s==='lost'){u-=1;l++}});return{n:xs.length,u:u,w:w,l:l,roi:(w+l)?u/(w+l):null}}
+    // head to head: markets where every side was typed at the same line
+    var grp={};
+    done.forEach(function(b){var mk=b.k.replace(/\|[^|]*$/,'')+'@'+b.ln;(grp[mk]=grp[mk]||[]).push(b)});
+    var h2h=[];
+    Object.keys(grp).forEach(function(mk){
+      var xs=grp[mk], need=(xs[0].kd==='1x2')?3:2; if(xs.length!==need)return;
+      if(xs.some(function(b){return b.out.s==='push'}))return;
+      var win=xs.filter(function(b){return b.out.s==='won'})[0]; if(!win)return;
+      var ib=xs.reduce(function(a,b){return a+1/b.od},0), mp=xs.reduce(function(a,b){return a+Math.max(b.pr,1e-4)},0);
+      var q=(1/win.od)/ib, m=Math.max(win.pr,1e-4)/mp;
+      h2h.push({b:win,q:q,m:m,d:Math.log(m)-Math.log(q),margin:ib-1});
+    });
+    return{done:done,open:open,paper:pl(paper),all:pl(all),paperList:paper,h2h:h2h};
+  }
+  function bookBoardHTML(){
+    var st=priceStats(), h2=st.h2h, n=h2.length;
+    var html='<article class="card"><div class="name">Model vs your bookmaker</div><p class="hint" style="margin:0">Every price you type before a game starts is saved automatically with the model\'s chance at that moment, then marked against the result. Nothing to tap. Type <strong>both</strong> sides (over and under, or both teams) to let the page take the bookmaker\'s margin out and compare their chance with the model\'s directly. '+(PSTORE==='db'?'Saved privately to your Claude account.':'Saved on this device only.')+'</p>'+
+      '<div class="tiles"><div class="tile"><b>'+PRICES.length+'</b><span>prices saved</span></div><div class="tile"><b>'+st.done.length+'</b><span>settled</span></div><div class="tile"><b>'+st.open+'</b><span>waiting</span></div></div></article>';
+    var c='<article class="card"><div class="name">Who sees the result coming?</div>';
+    if(!n)c+='<p class="hint" style="margin:0">No settled bets with both sides typed yet.</p>';
+    else{
+      var md=h2.reduce(function(a,x){return a+x.d},0)/n, sd=n>1?Math.sqrt(h2.reduce(function(a,x){return a+Math.pow(x.d-md,2)},0)/(n-1)):0, se=sd/Math.sqrt(n);
+      var llm=-h2.reduce(function(a,x){return a+Math.log(x.m)},0)/n, llq=-h2.reduce(function(a,x){return a+Math.log(x.q)},0)/n;
+      var mw=h2.filter(function(x){return x.m>x.q}).length, dis=h2.filter(function(x){return (x.m-0.5)*(x.q-0.5)<0});
+      var mr=dis.filter(function(x){return x.m>0.5}).length;
+      var verdictTxt=n<100?'Only '+n+' so far: far too few to tell. Aim for 300 or more.':(Math.abs(md)<2*se?'Too close to call: neither is clearly better yet.':(md>0?'<strong>The model is clearly ahead</strong> on these bets.':'<strong>The bookmaker is clearly ahead</strong> on these bets.'));
+      c+='<div class="tiles"><div class="tile"><b>'+n+'</b><span>compared</span></div><div class="tile '+(llm<llq?'good':'bad')+'"><b>'+llm.toFixed(3)+'</b><span>model error</span></div><div class="tile '+(llq<llm?'good':'bad')+'"><b>'+llq.toFixed(3)+'</b><span>bookmaker error</span></div></div>'+
+        '<p style="margin:0">'+verdictTxt+' The model gave the actual result a higher chance than the bookmaker '+mw+' of '+n+' times.'+(dis.length?' When they disagreed on the likelier side ('+dis.length+' times) the model was right '+mr+'.':'')+'</p>'+
+        '<div class="meta">Error is the log score (lower is better). The bookmaker\'s average margin on these was '+Math.round(h2.reduce(function(a,x){return a+x.margin},0)/n*100)+'%.</div>';
+    }
+    c+='</article>';
+    var p=st.paper, a=st.all;
+    function roi(x){return x.roi==null?'\u2013':(x.roi>=0?'+':'\u2212')+Math.abs(x.roi*100).toFixed(1)+'%'}
+    var b='<article class="card"><div class="name">If you had bet what the model liked</div>'+
+      (p.n?'<div class="tiles"><div class="tile"><b>'+p.n+'</b><span>bets (3%+ edge)</span></div><div class="tile '+(p.u>0?'good':(p.u<0?'bad':''))+'"><b>'+units(p.u)+'</b><span>units</span></div><div class="tile '+(p.u>0?'good':(p.u<0?'bad':''))+'"><b>'+roi(p)+'</b><span>return per bet</span></div></div>'+
+        '<p style="margin:0">Won '+p.w+', lost '+p.l+'. For comparison, betting every price you typed returned '+roi(a)+' over '+a.n+'. '+(p.n<300?'Under 300 bets this is mostly luck.':'')+'</p>':'<p class="hint" style="margin:0">No settled bets the model rated worth taking yet.</p>');
+    var bys={};
+    st.paperList.forEach(function(x){var k=(SPORTS[x.sp]?SPORTS[x.sp].label:x.sp)+' \u00b7 '+(x.ty==='prop'?(SC_STAT[x.st]||x.st):'game bets');var o=bys[k]=bys[k]||{n:0,u:0,s:0};o.n++;o.u+=x.out.s==='won'?x.od-1:(x.out.s==='lost'?-1:0);if(x.out.s!=='push')o.s++;});
+    var ks=Object.keys(bys).sort(function(x,y){return bys[y].n-bys[x].n});
+    if(ks.length)b+='<div class="ctab" style="grid-template-columns:1.6fr .5fr .7fr .8fr"><span class="h">Type</span><span class="h">Bets</span><span class="h">Units</span><span class="h">Return</span>'+ks.map(function(k){var o=bys[k];return '<span>'+esc(k)+'</span><span>'+o.n+'</span><span>'+units(o.u)+'</span><span>'+(o.s?((o.u/o.s>=0?'+':'\u2212')+Math.abs(o.u/o.s*100).toFixed(0)+'%'):'\u2013')+'</span>'}).join('')+'</div><div class="meta">This table shows where the model may have a real edge. Small groups swing wildly.</div>';
+    b+='</article>';
+    return html+c+b;
   }
   function trackBet(k,btn){
     if(isTracked(k)||!LREADY)return;
@@ -1131,9 +1215,10 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     h+='<p class="hint">Players who did not play are left out. Chances are marked at the model\'s own middle line, not at lines a bookmaker would offer. The model has not been compared with real bookmaker prices except where stated above.</p>';
     return h;
   }
-  function recTabs(){return '<div class="seg" role="group" aria-label="Record view"><button data-rtab="mine" aria-pressed="'+(S.rtab!=='model')+'">My bets</button><button data-rtab="model" aria-pressed="'+(S.rtab==='model')+'">Model record</button></div>'}
+  function recTabs(){return '<div class="seg" role="group" aria-label="Record view"><button data-rtab="mine" aria-pressed="'+(S.rtab!=='model'&&S.rtab!=='book')+'">My bets</button><button data-rtab="model" aria-pressed="'+(S.rtab==='model')+'">Model record</button><button data-rtab="book" aria-pressed="'+(S.rtab==='book')+'">Vs bookmaker</button></div>'}
   function recordHTML(){
     if(S.rtab==='model'){loadScorecard();return recTabs()+modelRecordHTML();}
+    if(S.rtab==='book')return recTabs()+bookBoardHTML();
     return recTabs()+recordMine();
   }
   function recordMine(){
@@ -1326,7 +1411,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       if(fld==='line'&&v!=null){var ko=r.base+'|'+oppo(side);if(S.rows[ko])S.rows[ko].line=v;}   // Over and Under share the offered line
       if(st.odds!=null&&st.line==null)st.line=shownLine;   // odds belong to the line you saw when you typed them
       if(st.line==null&&st.odds==null)delete S.rows[key];
-      save();
+      save(); logPrice('p|'+key); logPrice('p|'+r.base+'|'+oppo(side));
       var e=evalRow(r,typ);
       if(typ){host.querySelector('.sres').innerHTML=sresHTML(r,e);host.querySelector('.srl5').innerHTML=l5HTML(r,e);host.querySelector('.oth').innerHTML=othHTML(r,true);host.querySelector('.vbox').innerHTML=verdictHTML(r,true);}
       else{host.querySelector('.pct').innerHTML=pctHTML(e);host.querySelector('.res').innerHTML=resHTML(r,e);host.querySelector('.oth').innerHTML=othHTML(r,false);host.querySelector('.vbox').innerHTML=verdictHTML(r,false);host.querySelector('.l5').innerHTML=l5HTML(r,e);}
@@ -1334,7 +1419,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       var opt=inp.closest('.opt'), m=cur.GAMES[opt.dataset.mid], kind=opt.dataset.kind, sel=opt.dataset.sel, key=opt.dataset.key;
       var line=hasLine(kind)?mLine(m,kind):null;
       if(v==null)delete S.rows[key]; else S.rows[key]={odds:v,line:line};
-      save(); var e2=mEval(m,kind,sel,line);
+      save(); logPrice('m|'+key); var e2=mEval(m,kind,sel,line);
       opt.querySelector('.oedge').innerHTML=oedgeHTML(m,kind,sel,e2); opt.querySelector('input').placeholder=e2.book?fmtOdds(e2.odds):'Odds';
     }else if(f==='mline'){                              // handicap / total line
       var mk=inp.closest('.mk'), m2=cur.GAMES[mk.dataset.mid], k2=mk.dataset.kind, lk='ML|'+m2.id+'|'+k2;
@@ -1564,6 +1649,6 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
   }catch(e){}
 
   S.intro=(lget(IKEY)!=='1'); loadResults(); loadLive(); liveDb(); loadCal();
-  loadSport(S.sport,function(){show(false);ledgerLoad();});
+  loadSport(S.sport,function(){show(false);ledgerLoad();pricesLoad();});
 })();
 </script>
