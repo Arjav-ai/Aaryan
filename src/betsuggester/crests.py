@@ -105,6 +105,11 @@ def main():
     print(f"{len(ids)} clubs: {new} downloaded, {len(ids) - new - len(bad)} already had, {len(bad)} without a crest; folder {size // 1024} KB")
     for k, v in bad.items():
         print("  no crest for team", k, v)
+    # tell the page which clubs have no crest, so it shows their initials without asking for a missing image
+    f = Path("data/predictions_soccer.json")
+    if f.exists():
+        d = json.loads(f.read_text()); d["nocrest"] = sorted(k for k, v in bad.items() if v.startswith("missing"))
+        f.write_text(json.dumps(d, separators=(",", ":")))
 
 
 if __name__ == "__main__":

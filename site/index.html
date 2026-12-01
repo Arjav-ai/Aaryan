@@ -372,6 +372,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       '<strong>Edge</strong> is the expected profit for every 100 you stake at the odds you typed. The verdict words (strong value 8% and up, some value 3\u20138%, fair price within 3%, poor value, avoid) are my own cut-offs. This page places nothing. Check what is legal where you are, and only stake money you can afford to lose.']},
     football:{label:'Football',file:'predictions_soccer.json',tabs:['matches','best','probable','outrights'],noun:'match',about:[
       '<strong>Matches:</strong> tested on 1,400 matches the model had not seen, its win/draw/loss probabilities scored clearly better than a guess based on league averages, and home-win and handicap chances matched what happened. <strong>Total goals is the weakest market</strong> (it said 53% for over 2.5 goals; 56% happened).',
+      '<strong>Cups</strong> (FA Cup, League Cup, Copa del Rey, Coppa Italia, DFB-Pokal, Coupe de France and the super cups): chances are for 90 minutes, the score match bets settle on; extra time and penalties are not included. To rate the lower-division sides met in cups, results from the second divisions (and England\'s third and fourth) are used too. Teams below that share one rating per country (a typical lower-league side), so those matches are marked <em>rough</em>; ties between two such sides are left out. Finals, super cups and FA Cup semi-finals are treated as neutral ground. Tested on 663 cup ties the model had not seen, it picked the winner 72% of the time and scored clearly better than cup averages (0.99 against 1.06, lower is better). Adding these results also made total-goals chances in the big leagues better (tested on 2,540 matches).',
       '<strong>Players:</strong> chances assume the player plays. Line-ups come out about an hour before kick-off, so check he starts. Shots and shots on target were well calibrated over 28,000 test player-games; goals and assists are rare events, so those are rougher, and goals or assists lines above 0.5 were not tested.',
       '<strong>Outrights</strong> come from simulating the rest of each league 20,000 times. For the Champions League only the league phase is simulated (top 8, playoff, out); trophy chances are held back until the knockout draw has been made. The model uses last season too, so it can rate a team above one with more points this season. Test runs on last season were reasonable but small, so treat big favourites as less certain than shown. Nothing is shown above 90%.',
       '<strong>Edge</strong> is the expected profit for every 100 you stake at the odds you typed. It is an estimate, not a promise. The verdict words on props (strong value 8% and up, some value 3\u20138%, fair price within 3%, poor value, avoid) are my own cut-offs, and a gap over 15% is flagged because it more often means the model is missing something than that you found a bargain. Only suggestions: this page places nothing. Check what is legal where you are, and only stake money you can afford to lose.']}
@@ -692,7 +693,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       sels.map(function(s){return optHTML(m,kind,s)}).join('')+'</div></div>';
   }
   function tn(m,side){return m[side+'_name']||m[side]}                       // team display name
-  function cid(m,side){var sp=SPORTS[S.sport];if(sp.nocrest)return 'none';return m.grid?m[side+'_id']:(sp.crest||'nba')+'/'+(sp.byid?m[side+'_id']:m[side])}           // crest file: football by ESPN id, NBA by team code
+  function cid(m,side){var sp=SPORTS[S.sport];if(sp.nocrest)return 'none';if(m.grid&&cur&&cur.d&&cur.d.nocrest&&cur.d.nocrest.indexOf(m[side+'_id'])>=0)return 'none';return m.grid?m[side+'_id']:(sp.crest||'nba')+'/'+(sp.byid?m[side+'_id']:m[side])}           // crest file: football by ESPN id, NBA by team code
   function isVs(m){return !!(m&&m.grid)||!!SPORTS[S.sport].vs}
   function order(m){return isVs(m)?['home','away']:['away','home']}          // football: home first; NBA: away first ("Miami at Philadelphia")
   function noun(){return SPORTS[S.sport].noun||'match'}
@@ -718,7 +719,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
                :SPORTS[S.sport].mk?'<span>About '+Math.round(m.nba.mu_total)+' games</span><span>Best of '+(m.best_of||3)+(m.surface?' \u00b7 '+m.surface.charAt(0).toUpperCase()+m.surface.slice(1):'')+'</span>'
                :(m.nba?'<span>Predicted '+Math.round(m.nba.mu_away)+' \u2013 '+Math.round(m.nba.mu_home)+'</span>':'')+'<span>'+(nOut?nOut+' ruled out':'No one ruled out')+'</span>';
     return '<button type="button" class="mrow" data-open="'+esc(m.id)+'" aria-label="'+esc(tn(m,'away')+' at '+tn(m,'home')+': open')+'">'+
-      '<div class="mmeta"><span>'+esc(timeLabel(m))+'</span><span>'+esc(m.league_name||(SPORTS[S.sport].lname||'NBA'))+'</span></div>'+
+      '<div class="mmeta"><span>'+esc(timeLabel(m))+'</span><span>'+esc(m.league_name||(SPORTS[S.sport].lname||'NBA'))+(m.neutral?' \u00b7 neutral ground':'')+(m.rough?' \u00b7 rough':'')+'</span></div>'+
       order(m).map(function(sd){return '<div class="mline">'+crest(cid(m,sd),tn(m,sd),32)+'<span class="mname">'+esc(tn(m,sd))+'</span>'+(bk&&bk.ml&&bk.ml[sd]?'<span class="mod" title="'+esc(bk.provider)+' price">'+bk.ml[sd].toFixed(2)+'</span>':'')+(pr?'<b class="mpct">'+pct1(pr[sd])+'</b>':'')+'</div>'}).join('')+
       '<div class="mfoot">'+foot+'<span>'+(SPORTS[S.sport].mk?'':(np?np+' players':'no player data')+' ')+'\u203a</span></div></button>';
   }
@@ -844,7 +845,9 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     var xg=football?' \u00b7 expected goals '+m.xg_home.toFixed(1)+' \u2013 '+m.xg_away.toFixed(1):'';
     var head='<div><button type="button" class="chip" data-back="1">\u2190 All '+nouns()+'</button></div>'+
       '<article class="card"><div class="dhead">'+order(m).map(function(sd,i){return (i?'<div class="dvs">'+(isVs(m)?'v':'at')+'</div>':'')+'<div class="dteam">'+crest(cid(m,sd),tn(m,sd),56)+'<span>'+esc(tn(m,sd))+'</span></div>'}).join('')+'</div>'+
-      '<div class="meta dmeta">'+esc(m.league_name||(SPORTS[S.sport].lname||'NBA'))+' \u00b7 '+esc(dayLabel(m))+' '+esc(timeLabel(m))+xg+'</div>'+
+      '<div class="meta dmeta">'+esc(m.league_name||(SPORTS[S.sport].lname||'NBA'))+' \u00b7 '+esc(dayLabel(m))+' '+esc(timeLabel(m))+xg+(m.neutral?' \u00b7 neutral ground, no home advantage':'')+'</div>'+
+      (m.rough?'<div class="verdict warn">'+esc(m.rough)+'</div>':'')+
+      (m.cup&&!m.rough?'<div class="meta dmeta">Cup match: chances are for the 90 minutes (what match bets settle on). Managers often rest players in cups, so check the line-ups before player bets.</div>':'')+
       (bets&&!tennis?'<div class="seg" role="group" aria-label="View"><button data-mv="props" aria-pressed="'+(S.mview==='props')+'">Player props</button><button data-mv="bets" aria-pressed="'+(S.mview==='bets')+'">'+(football?'Match bets':'Game bets')+'</button></div>':'')+'</article>';
     if(bets&&S.mview==='bets'&&!football){
       var nb=m.nba, os=isVs(m)?['home','away']:['away','home'];

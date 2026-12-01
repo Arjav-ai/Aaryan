@@ -12,8 +12,8 @@ import pandas as pd
 
 from . import espn
 from .model import fit_calibrated
-from .soccer_ingest import LEAGUES as COMPETITIONS
-from .soccer_model import TeamModel, load_matches
+from .soccer_ingest import CUPS as CUP_COMPS, LEAGUES as COMPETITIONS, is_neutral
+from .soccer_model import DOMESTIC_CUPS, TeamModel, load_matches
 from .soccer_outrights import CUPS, LEAGUES as DOMESTIC, simulate, simulate_cup
 from .soccer_props import FEATURES, LABELS, LINES, REQUIRED, STATS, add_features, load_player_games, regulars
 
@@ -46,8 +46,11 @@ def upcoming(days=DAYS_AHEAD) -> list[dict]:
                 if st["completed"] or st["state"] != "pre" or not (pd.Timestamp(today, tz="UTC") <= when < pd.Timestamp(today + dt.timedelta(days=days), tz="UTC")):
                     continue
                 c = {x["homeAway"]: x["team"] for x in ev["competitions"][0]["competitors"]}
+                if any(not c[s_].get("id") or "winner" in c[s_].get("displayName", "").lower() for s_ in ("home", "away")):
+                    continue                                    # opponent not decided yet ("Winner of ...")
                 out.append({"id": ev["id"], "league": lg, "league_name": name, "start": ev["date"], "date": ev["date"][:10],
-                            "home_id": c["home"]["id"], "home": c["home"]["displayName"], "away_id": c["away"]["id"], "away": c["away"]["displayName"]})
+                            "home_id": c["home"]["id"], "home": c["home"]["displayName"], "away_id": c["away"]["id"], "away": c["away"]["displayName"],
+                            "neutral": bool(is_neutral(ev, lg)), "cup": lg in CUP_COMPS})
     return sorted(out, key=lambda m: m["start"])
 
 
@@ -60,11 +63,21 @@ def main():
     print(f"results through {last.date()}; {len(games)} matches in the next {DAYS_AHEAD} days")
     tm = TeamModel().fit(matches, asof=pd.Timestamp.today().normalize())
 
+    kept = []
     for g in games:
-        M = tm.score_matrix(g["home_id"], g["away_id"])
-        g["xg_home"], g["xg_away"] = [round(x, 2) for x in tm.expected_goals(g["home_id"], g["away_id"])]
+        country = g["league"].split(".")[0] if g["league"] in DOMESTIC_CUPS else None
+        kh, ka = tm.key(g["home_id"], country), tm.key(g["away_id"], country)
+        low = [g[s_] for s_, k in (("home", kh), ("away", ka)) if k is None or str(k).startswith("LOW:")]
+        if country and len(low) == 2:
+            continue      # two lower-league sides the model cannot tell apart (tested: its chances were poor there)
+        M = tm.score_matrix(g["home_id"], g["away_id"], g.get("neutral", False), country)
+        g["xg_home"], g["xg_away"] = [round(x, 2) for x in tm.expected_goals(g["home_id"], g["away_id"], g.get("neutral", False), country)]
         g["grid"] = [[round(float(x), 5) for x in row] for row in M]   # grid[home goals][away goals]
         g["known"] = bool(g["home_id"] in tm.idx and g["away_id"] in tm.idx)
+        if low:
+            g["rough"] = f"{low[0]} plays in a lower league the model has no results for, so it is rated as a typical lower-league side: rougher chances."
+        kept.append(g)
+    games = kept
 
     # ---- player props (given the player plays) ----
     hist = load_player_games()
@@ -87,6 +100,7 @@ def main():
                              "opp_id": oid, "team_goals": np.nan, "opp_goals": np.nan, "pos_c": np.nan, "_gid": g["id"]})
     upc = pd.DataFrame(rows)
     players = {}
+    by_id = {g["id"]: g for g in games}
     for stat in (STATS if rows else []):
         feats = add_features(pd.concat([hist, upc], ignore_index=True), stat)
         past = feats[~feats.match_id.astype(str).str.startswith("UPC_")].dropna(subset=REQUIRED)
@@ -101,7 +115,7 @@ def main():
         for _, r in cand.iterrows():
             key = (r["_gid"], r.player_id)
             p = players.setdefault(key, {"name": r.player, "team": r.team, "home": bool(r.is_home), "game": r["_gid"],
-                                         "opp": next(g["away"] if g["home_id"] == r.team_id else g["home"] for g in games if g["id"] == r["_gid"]),
+                                         "opp": (lambda g: g["away"] if g["home_id"] == r.team_id else g["home"])(by_id[r["_gid"]]),
                                          "tag": f"Started {int(round(r.start_rate10 * 10))} of last 10", "stats": {}})
             recent = last5.get(r.player_id, [])
             p["stats"][stat] = {"mu": round(float(r.mu), 3), "alpha": round(float(model.alpha), 4), "avg10": round(float(r.stat_avg10), 2), "last5": recent}

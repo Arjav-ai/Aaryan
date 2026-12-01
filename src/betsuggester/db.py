@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS nba_lines (
   game_id TEXT PRIMARY KEY, espn_id TEXT, provider TEXT, spread REAL, total REAL, home_ml REAL, away_ml REAL);
 CREATE TABLE IF NOT EXISTS soccer_matches (
   match_id TEXT PRIMARY KEY, league TEXT, season INTEGER, date TEXT,
-  home_id TEXT, home TEXT, away_id TEXT, away TEXT, home_goals INTEGER, away_goals INTEGER);
+  home_id TEXT, home TEXT, away_id TEXT, away TEXT, home_goals INTEGER, away_goals INTEGER,
+  extra TEXT, neutral INTEGER DEFAULT 0);   -- goals = 90-minute score; extra = 'aet' / 'pen' when the tie went further
 CREATE TABLE IF NOT EXISTS soccer_player_games (
   match_id TEXT, league TEXT, date TEXT, team_id TEXT, team TEXT, is_home INTEGER,
   player_id TEXT, player TEXT, pos TEXT, starter INTEGER, sub_in INTEGER, sub_out INTEGER,

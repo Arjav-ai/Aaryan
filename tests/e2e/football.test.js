@@ -33,15 +33,18 @@ const pc = t => t.includes('90%+') ? 90 : (t.includes('<1%') ? 0 : parseInt(t.ma
   ok('matches are in kick-off order', JSON.stringify(order)===JSON.stringify(want));
   ok('matches are grouped under day headings', (await p.locator('#list h3.gh').count())>=1, (await p.locator('#list h3.gh').allInnerTexts()).join(' | ').slice(0,80));
   // crests
-  for (const g of upcoming) { for (const id of [g.home_id,g.away_id]) if (!fs.existsSync(`/home/user/aaryan/site/crests/${id}.png`)) ok(`crest file exists for team ${id}`, false); }
-  ok('every club on the list has a crest file', !R.some(r=>r[0]==='FAIL' && /crest file/.test(r[1])));
+  // ESPN has no crest for some small cup clubs: those are listed in nocrest and get an initials badge instead
+  const NOC = new Set(DATA.nocrest || []);
+  for (const g of upcoming) { for (const id of [g.home_id,g.away_id]) if (!NOC.has(id) && !fs.existsSync(`/home/user/aaryan/site/crests/${id}.png`)) ok(`crest file exists for team ${id}`, false); }
+  ok('every club on the list has a crest file or is listed as having none', !R.some(r=>r[0]==='FAIL' && /crest file/.test(r[1])));
+  const nBadges = upcoming.reduce((a,g)=>a+[g.home_id,g.away_id].filter(i=>NOC.has(i)).length,0);
   await p.evaluate(()=>document.querySelectorAll('img.crest').forEach(i=>{i.loading='eager'})); await p.waitForTimeout(1200);
   const loaded = await p.evaluate(()=>[...document.querySelectorAll('.mrow[data-open] img.crest')].map(i=>i.complete&&i.naturalWidth>0));
-  ok('crest images actually load on the list', loaded.length===2*upcoming.length && loaded.every(Boolean), `${loaded.filter(Boolean).length}/${loaded.length}`);
+  ok('crest images actually load on the list (clubs without one get initials, no failed request)', loaded.length===2*upcoming.length-nBadges && loaded.every(Boolean) && (await p.locator('.mrow[data-open] .crest.ph').count())===nBadges, `${loaded.filter(Boolean).length}/${loaded.length}, badges ${nBadges}`);
   // league filter
   const lgs = [...new Set(upcoming.map(g=>g.league))];
   ok('league chips: All + one per competition', (await p.locator('#lg-chips .chip').count())===lgs.length+1, String(await p.locator('#lg-chips .chip').count()));
-  for (const lg of lgs) { await p.click(`#lg-chips [data-lg="${lg}"]`); const n = await p.locator('.mrow[data-open]').count(); const names=new Set(await p.locator('.mrow .mmeta').evaluateAll(e=>e.map(x=>x.lastElementChild.innerText))); ok(`league filter ${lg}`, n===upcoming.filter(g=>g.league===lg).length && names.size===1, `${n} rows, ${[...names].join()}`); }
+  for (const lg of lgs) { await p.click(`#lg-chips [data-lg="${lg}"]`); const n = await p.locator('.mrow[data-open]').count(); const names=new Set(await p.locator('.mrow .mmeta').evaluateAll(e=>e.map(x=>x.lastElementChild.innerText.split(' \u00b7 ')[0]))); ok(`league filter ${lg}`, n===upcoming.filter(g=>g.league===lg).length && names.size===1, `${n} rows, ${[...names].join()}`); }
   await p.click('#lg-chips [data-lg="all"]');
   await p.fill('#q','arsenal'); await p.waitForTimeout(900);
   const ars = await p.locator('.mrow[data-open] .mname').allInnerTexts(); ok('team search finds Arsenal', ars.length>=1 && ars.some(n=>/Arsenal/.test(n)), ars.join(','));

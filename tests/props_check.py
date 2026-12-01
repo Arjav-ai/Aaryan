@@ -25,7 +25,8 @@ diff = [abs(p["stats"]["ga"]["mu"] - p["stats"]["goals"]["mu"] - p["stats"]["ass
 check("football goals + assists is within 0.06 of goals plus assists for 85%+ of players", sum(x < 0.06 for x in diff) / len(diff) >= 0.85, f"{sum(x < 0.06 for x in diff) / len(diff):.1%}, mean gap {sum(diff) / len(diff):.3f}")
 sv = [p for p in s["players"] if "saves" in p["stats"]]
 per_team = Counter((p["game"], p["team"]) for p in sv)
-check("saves are offered only to goalkeepers (at most 2 per team, each with 1+ expected saves)", sv and max(per_team.values()) <= 2 and all(p["stats"]["saves"]["mu"] >= 1 for p in sv), f"{len(sv)} players, max {max(per_team.values()) if per_team else 0} per team")
+# a top side's keeper against a lower-league cup opponent can expect under 1 save; under 0.3 would mean an outfield player
+check("saves are offered only to goalkeepers (at most 2 per team, each with 0.3+ expected saves)", sv and max(per_team.values()) <= 2 and all(p["stats"]["saves"]["mu"] >= 0.3 for p in sv), f"{len(sv)} players, max {max(per_team.values()) if per_team else 0} per team")
 check("football outfield players have no saves row", all("saves" not in p["stats"] for p in s["players"] if "shots" in p["stats"] and p["stats"]["shots"]["mu"] > 1.2))
 
 for lg in ("nfl", "cfb"):

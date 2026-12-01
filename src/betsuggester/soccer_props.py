@@ -41,10 +41,23 @@ def load_player_games() -> pd.DataFrame:
 
 
 def _prev_roll(df, key, col, n, minp):
-    """Mean of the previous n values of col within each key group (today's value excluded). Same result as
-    groupby().transform(lambda s: s.shift(1).rolling(n, min_periods=minp).mean()), but done in one vectorised pass."""
-    s = df.groupby(key, sort=False)[col].shift(1)
-    return s.groupby(df[key], sort=False).rolling(n, min_periods=minp).mean().reset_index(level=0, drop=True)
+    """Mean of the previous n values of col within each key group (today's value excluded), needing minp non-missing
+    values. Same as groupby().transform(lambda s: s.shift(1).rolling(n, min_periods=minp).mean()), computed with running
+    totals so it stays fast with tens of thousands of players."""
+    codes = pd.factorize(df[key])[0]
+    order = np.argsort(codes, kind="stable")                  # group by group, original (date) order inside each group
+    c = codes[order]; v = df[col].to_numpy(dtype=float)[order]
+    first = np.r_[True, c[1:] != c[:-1]]
+    gstart = np.maximum.accumulate(np.where(first, np.arange(len(c)), 0))
+    prev = np.r_[np.nan, v[:-1]]; prev[first] = np.nan          # shift(1) inside each group
+    ok = ~np.isnan(prev)
+    S = np.r_[0.0, np.cumsum(np.where(ok, prev, 0.0))]; C = np.r_[0, np.cumsum(ok)]
+    i = np.arange(len(c)); j0 = np.maximum(gstart, i - n + 1)
+    tot, cnt = S[i + 1] - S[j0], C[i + 1] - C[j0]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        res = np.where(cnt >= minp, tot / np.maximum(cnt, 1), np.nan)
+    out = np.empty(len(c)); out[order] = res
+    return pd.Series(out, index=df.index)
 
 
 def add_features(df: pd.DataFrame, stat: str) -> pd.DataFrame:

@@ -11,12 +11,51 @@ from sklearn.linear_model import PoissonRegressor
 from .db import connect
 
 MAX_GOALS = 10
+DOMESTIC_CUPS = {"eng.fa", "eng.league_cup", "esp.copa_del_rey", "ita.coppa_italia", "ger.dfb_pokal", "fra.coupe_de_france"}
+
+
+def low_id(country: str) -> str:
+    """One shared rating per country for the lower-league sides met in the domestic cups (no league results for them)."""
+    return f"LOW:{country}"
+
+
+def pool_lower(matches: pd.DataFrame) -> pd.DataFrame:
+    """Teams seen ONLY in domestic cup matches become their country's lower-league side: a team with one or two cup games
+    cannot be rated on its own, but together they show how strong such sides usually are."""
+    if "league" not in matches:
+        return matches
+    cup = matches.league.isin(DOMESTIC_CUPS)
+    rated = set(matches.loc[~cup, "home_id"]) | set(matches.loc[~cup, "away_id"])
+    m = matches.copy()
+    country = m.league.str.split(".").str[0]
+    for side in ("home_id", "away_id"):
+        swap = cup & ~m[side].isin(rated)
+        m.loc[swap, side] = country[swap].map(low_id)
+    return m
 
 
 def load_matches() -> pd.DataFrame:
     df = pd.read_sql_query("SELECT * FROM soccer_matches ORDER BY date", connect())
     df["date"] = pd.to_datetime(df["date"])
     return df
+
+
+TIER_OF_LEAGUE = {"1": 1, "2": 2, "3": 3, "4": 4}     # eng.1 -> 1 ... eng.4 -> 4 (UEFA and cups are not leagues)
+TIERS = (2, 3, 4, 9)                                   # levels below the top flight that get their own offset; 9 = lower-league side
+
+
+def team_tiers(matches: pd.DataFrame) -> dict:
+    """(team, season) -> division, from league matches; a pooled lower-league side is 9."""
+    out = {}
+    if "league" not in matches:
+        return out
+    lg = matches[~matches.league.str.startswith("uefa") & ~matches.league.isin(DOMESTIC_CUPS)]
+    for r in lg[["league", "season", "home_id", "away_id"]].drop_duplicates().itertuples(index=False):
+        t = TIER_OF_LEAGUE.get(r.league.rsplit(".", 1)[-1])
+        if t:
+            for team in (r.home_id, r.away_id):
+                out[(team, r.season)] = min(out.get((team, r.season), 99), t)
+    return out
 
 
 class TeamModel:
@@ -26,41 +65,81 @@ class TeamModel:
 
     def fit(self, matches: pd.DataFrame, asof) -> "TeamModel":
         asof = pd.Timestamp(asof)
+        matches = pool_lower(matches)
+        neutral = matches["neutral"].fillna(0).astype(int).to_numpy() if "neutral" in matches else np.zeros(len(matches), int)
         teams = sorted(set(matches.home_id) | set(matches.away_id))
         self.idx = {t: i for i, t in enumerate(teams)}
         n = len(teams)
+        # Division of each side in each match (that season's league; latest known otherwise). A team's own rating is
+        # measured from its division's level, so the gap between divisions is learned from every cup tie and every
+        # promoted or relegated team instead of being squeezed towards one average.
+        tt = team_tiers(matches)
+        latest = {}
+        for (team, season), t in sorted(tt.items(), key=lambda kv: kv[0][1]):
+            latest[team] = t
+        for t in teams:
+            if str(t).startswith("LOW:"):
+                latest[t] = 9
+        self.tier_now = latest
+        seasons = matches["season"].to_numpy() if "season" in matches else np.zeros(len(matches), int)
+        tier = lambda team, season: 9 if str(team).startswith("LOW:") else tt.get((team, season), latest.get(team, 1))
+        tcol = {t: k for k, t in enumerate(TIERS)}
+        nt = len(TIERS)
+        ccol = 2 * n + 1 + 2 * nt
         age = (asof - matches.date).dt.days.clip(lower=0).to_numpy()
         w = 0.5 ** (age / self.half_life)
         m = len(matches)
         rows, cols, vals, y = [], [], [], []
         for k, r in enumerate(matches.itertuples(index=False)):
-            for side, (att, dfn, goals, home) in enumerate(((r.home_id, r.away_id, r.home_goals, 1),
+            hf = 0 if neutral[k] else 1           # no home advantage on a neutral ground
+            for side, (att, dfn, goals, home) in enumerate(((r.home_id, r.away_id, r.home_goals, hf),
                                                            (r.away_id, r.home_id, r.away_goals, 0))):
                 row = 2 * k + side
                 rows += [row, row, row]; cols += [self.idx[att], n + self.idx[dfn], 2 * n]; vals += [1, 1, home]
+                ta, td = tier(att, seasons[k]), tier(dfn, seasons[k])
+                if ta in tcol:
+                    rows.append(row); cols.append(2 * n + 1 + tcol[ta]); vals.append(1)
+                if td in tcol:
+                    rows.append(row); cols.append(2 * n + 1 + nt + tcol[td]); vals.append(1)
                 y.append(goals)
-        X = sparse.csr_matrix((vals, (rows, cols)), shape=(2 * m, 2 * n + 1))
+        X = sparse.csr_matrix((vals, (rows, cols)), shape=(2 * m, ccol))
         self.reg = PoissonRegressor(alpha=self.alpha, max_iter=500).fit(X, np.array(y), sample_weight=np.repeat(w, 2))
         c = self.reg.coef_
-        self.att, self.dfn, self.home_adv = c[:n], c[n:2 * n], c[2 * n]
+        self.att, self.dfn, self.home_adv = c[:n].copy(), c[n:2 * n].copy(), c[2 * n]
+        self.tier_att = {t: c[2 * n + 1 + tcol[t]] for t in TIERS}; self.tier_def = {t: c[2 * n + 1 + nt + tcol[t]] for t in TIERS}
+        for t, i in self.idx.items():       # fold the division level into each team's rating (its latest division)
+            lvl = self.tier_now.get(t, 1)
+            self.att[i] += self.tier_att.get(lvl, 0.0); self.dfn[i] += self.tier_def.get(lvl, 0.0)
         self.n = n
         self.level = 1.0
         if self.level_days:   # re-centre overall goal level on the most recent matches
             recent = matches[(asof - matches.date).dt.days <= self.level_days]
             if len(recent) >= 30:
-                pred = sum(sum(self.expected_goals(r.home_id, r.away_id)) for r in recent.itertuples())
+                pred = sum(sum(self.expected_goals(r.home_id, r.away_id, bool(nt))) for r, nt in
+                           zip(recent.itertuples(), neutral[(asof - matches.date).dt.days.to_numpy() <= self.level_days]))
                 self.level = float((recent.home_goals + recent.away_goals).sum() / pred)
         return self
 
-    def expected_goals(self, home_id, away_id):
-        a = lambda t: self.att[self.idx[t]] if t in self.idx else 0.0   # team never seen: average
-        d = lambda t: self.dfn[self.idx[t]] if t in self.idx else 0.0
+    def key(self, team, country=None):
+        """The rating used for a team: its own; else, in a domestic cup, its country's lower-league side; else None (average)."""
+        if team in self.idx:
+            return team
+        if country and low_id(country) in self.idx:
+            return low_id(country)
+        return None
+
+    def expected_goals(self, home_id, away_id, neutral=False, country=None):
+        """country: for domestic cup matches, so an unknown team gets the lower-league rating instead of the average."""
+        h, w = self.key(home_id, country), self.key(away_id, country)
+        a = lambda t: self.att[self.idx[t]] if t is not None else 0.0   # team never seen: average
+        d = lambda t: self.dfn[self.idx[t]] if t is not None else 0.0
         b = self.reg.intercept_
         lv = getattr(self, 'level', 1.0)
-        return float(lv * np.exp(b + a(home_id) + d(away_id) + self.home_adv)), float(lv * np.exp(b + a(away_id) + d(home_id)))
+        ha = 0.0 if neutral else self.home_adv
+        return float(lv * np.exp(b + a(h) + d(w) + ha)), float(lv * np.exp(b + a(w) + d(h)))
 
-    def score_matrix(self, home_id, away_id) -> np.ndarray:
-        lh, la = self.expected_goals(home_id, away_id)
+    def score_matrix(self, home_id, away_id, neutral=False, country=None) -> np.ndarray:
+        lh, la = self.expected_goals(home_id, away_id, neutral, country)
         g = np.arange(MAX_GOALS + 1)
         if self.disp > 0:
             r = 1.0 / self.disp
