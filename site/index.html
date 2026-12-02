@@ -1,4 +1,4 @@
-<title>Prop Finder</title>
+<title>PropFinder</title>
 <link rel="artifact-thumbnail" href="brand/thumb.png">
 <link rel="apple-touch-icon" href="brand/logo-180.png">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -264,10 +264,10 @@ h3{margin:14px 0 0}
 .bigscore{text-align:center;font-family:var(--font-head);font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
 .rbtn{white-space:nowrap}
 h1{display:flex;align-items:center;gap:8px;white-space:nowrap}
-.hmark{width:1.15em;height:1.15em;flex:none}
+.hmark{width:1.3em;height:1.3em;flex:none;object-fit:contain;background:#fff;border-radius:22%;padding:2px}
 @media (max-width:480px){.hmark{display:none}}   /* phones: no room beside the buttons; the mark is in the footer */
 .brandline{display:flex;align-items:center;gap:8px;justify-content:center;margin:22px 0 4px;color:var(--muted);font-size:12.5px;letter-spacing:.12em;text-transform:uppercase}
-.brandline svg{width:22px;height:22px}
+.brandline img{width:26px;height:26px;object-fit:contain;background:#fff;border-radius:6px;padding:2px}
 .qbtn{width:40px;padding:0!important;font-size:17px}
 .plbtn{min-width:56px;padding:0 12px!important;font-variant-numeric:tabular-nums}
 .plbtn.good{color:var(--good);border-color:var(--good);background:var(--good-soft)}
@@ -314,7 +314,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
 
 <div class="wrap">
   <header class="top">
-    <div class="bar"><h1><svg class="hmark" viewBox="200 200 720 640" aria-hidden="true"><path d="M625.7,311.9 L470.0,222.0 L218.9,367.0 L218.9,657.0 L470.0,802.0 L625.7,712.1" fill="none" stroke="#4436b8" stroke-width="78" stroke-linecap="round" stroke-linejoin="round"/>  <path d="M560,640 L690,520 L830,345" fill="none" stroke="#15151f" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>  <circle cx="560" cy="640" r="40" fill="#15151f"/>  <circle cx="690" cy="520" r="40" fill="#15151f"/>  <circle cx="830" cy="345" r="62" fill="#22b573"/>  <circle cx="830" cy="345" r="44" fill="none" stroke="#ffffff" stroke-width="9" stroke-dasharray="17 13.1"/>  <path d="M812,347 l13,14 l25,-30" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></svg>Prop Finder</h1><div class="hdr-actions"><button class="rbtn qbtn" id="helpbtn" type="button" aria-pressed="false" aria-label="Help" title="Help">?</button><button class="rbtn plbtn" id="plbtn" type="button" aria-pressed="false" aria-label="This week's profit or loss: tap to show">P/L</button><button class="rbtn" id="recbtn" type="button" aria-pressed="false">My bets</button></div></div>
+    <div class="bar"><h1><img class="hmark" src="brand/mark-96.png" alt="">PropFinder</h1><div class="hdr-actions"><button class="rbtn qbtn" id="helpbtn" type="button" aria-pressed="false" aria-label="Help" title="Help">?</button><button class="rbtn plbtn" id="plbtn" type="button" aria-pressed="false" aria-label="This week's profit or loss: tap to show">P/L</button><button class="rbtn" id="recbtn" type="button" aria-pressed="false">My bets</button></div></div>
     <div class="sports" id="sports" role="group" aria-label="Sport"></div>
     <div class="statusrow"><span id="asof">Loading&#8230;</span><button class="rbtn" id="rbtn" type="button" hidden>Refresh now</button></div>
   </header>
@@ -357,7 +357,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
 
   <main id="list" aria-live="polite"><div class="empty">Loading predictions&#8230;</div></main>
 
-  <div class="brandline"><svg viewBox="200 200 720 640" aria-hidden="true"><path d="M625.7,311.9 L470.0,222.0 L218.9,367.0 L218.9,657.0 L470.0,802.0 L625.7,712.1" fill="none" stroke="#4436b8" stroke-width="78" stroke-linecap="round" stroke-linejoin="round"/>  <path d="M560,640 L690,520 L830,345" fill="none" stroke="#15151f" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>  <circle cx="560" cy="640" r="40" fill="#15151f"/>  <circle cx="690" cy="520" r="40" fill="#15151f"/>  <circle cx="830" cy="345" r="62" fill="#22b573"/>  <circle cx="830" cy="345" r="44" fill="none" stroke="#ffffff" stroke-width="9" stroke-dasharray="17 13.1"/>  <path d="M812,347 l13,14 l25,-30" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Prop Finder &middot; by Clarith AI Labs</span></div>
+  <div class="brandline"><img src="brand/mark-96.png" alt=""><span>PropFinder &middot; by Clarith AI Labs</span></div>
   <details class="about" id="about">
     <summary>How accurate is this?</summary>
     <ul id="about-list"></ul>
