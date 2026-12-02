@@ -1,4 +1,5 @@
 """Predict a player's stat (e.g. points) and turn it into P(over a line)."""
+import copy
 import numpy as np
 from scipy import stats
 from sklearn.ensemble import HistGradientBoostingRegressor
@@ -63,6 +64,7 @@ def fit_calibrated(train, stat="pts", features=None, lines=None) -> "PropModel":
     cut = train.date.quantile(0.75)
     m = PropModel(features).fit(train[train.date < cut], stat)
     m.tune_spread(train[train.date >= cut], stat, lines)
+    m.reg0, m.cut = copy.deepcopy(m.reg), cut      # the model that has NOT seen the newest quarter: used to learn from its misses
     alpha = m.alpha
     m.reg.fit(train[m.features], train[stat])
     m.alpha = alpha

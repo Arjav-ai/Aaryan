@@ -18,6 +18,7 @@ from .nba_injury_adjust import KM, live_losses, load_talent
 from .nba_game_model import SD_MARGIN, SD_TOTAL, GameModel, add_rest, load_games
 from .features import (ABSENCE_WINDOW, FEATURES, ROTATION_MINUTES, absence_numbers, add_features,
                        load_player_games, rotation_snapshot)
+from . import selfcorrect as SC
 from .model import STATS, fit_calibrated
 
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
@@ -132,6 +133,7 @@ def main():
     upc = pd.DataFrame(rows)
 
     players = {}
+    learned = {}
     for stat in STATS:
         full = pd.concat([hist, upc], ignore_index=True)
         feats = add_features(full, stat)
@@ -141,6 +143,24 @@ def main():
         cand = feats[feats.game_id.str.startswith("UPC_")]
         cand = cand[(cand.games_prior >= 5) & (cand.min_avg10 >= 15)].dropna(subset=FEATURES)
         cand = cand.assign(mu=model.mean(cand))
+        # self-correction: learn from the model's misses on games it had not seen, by cause (minutes / per minute)
+        hold = train[train.date >= model.cut]
+        learned[stat] = SC.learn(hold, model.reg0.predict(hold[model.features]), stat, model.alpha)
+        last = train.sort_values(["date", "game_id"]).groupby("player").tail(1)
+        lm, lq = SC.misses(last, model.reg0.predict(last[model.features]), stat)
+        lastmap = {p: (d, a, b) for p, d, a, b in zip(last.player, last.date, lm, lq)}
+        w = learned[stat]; forms = {}
+        if w["on"]:
+            mus = []
+            for r in cand.itertuples(index=False):
+                lg = lastmap.get(r.player)
+                if lg is None or (r.date - lg[0]).days > SC.MAX_GAP_DAYS:
+                    mus.append(r.mu); continue
+                mus.append(r.mu * float(SC.factor(w["w_min"], w["w_rate"], lg[1], lg[2])))
+                pct, why = SC.explain(lg[1], lg[2], w["w_min"], w["w_rate"])
+                if pct:
+                    forms[r.player] = [pct, why]
+            cand = cand.assign(mu=mus)
         # each candidate's last five results, looked up once (a per-player filter on the whole history was the slow part)
         sub = hist[hist.player.isin(set(cand.player))].sort_values("date", kind="stable")
         last5 = {k: v[stat].tail(5).astype(int).tolist() for k, v in sub.groupby("player", sort=False)}
@@ -152,7 +172,9 @@ def main():
             recent = last5.get(r.player, [])
             p["stats"][stat] = {"mu": round(float(r.mu), 2), "alpha": round(float(model.alpha), 4),
                                 "avg10": round(float(r.stat_avg10), 1), "last5": recent}
-        print(f"{stat}: {len(cand)} players, spread alpha={model.alpha:.3f}")
+            if r.player in forms:
+                p["stats"][stat]["form"] = forms[r.player]      # [percent, why] from the self-correction
+        print(f"{stat}: {len(cand)} players, spread alpha={model.alpha:.3f}, self-correction {learned[stat]}")
 
     for p in players.values():
         inj = injuries.get(norm(p["name"]))
@@ -166,7 +188,7 @@ def main():
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"),
         "data_through": str(last_date.date()),
         "games": [{**g, "home_name": names[g["home"]], "away_name": names[g["away"]]} for g in games],
-        "labels": STAT_LABEL, "stats": STATS,
+        "labels": STAT_LABEL, "stats": STATS, "selfcorrect": learned,
         "players": sorted(players.values(), key=lambda p: (p["game"], p["team"], -p["minutes"])),
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)

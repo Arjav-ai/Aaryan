@@ -538,8 +538,11 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     var badges='';
     if(p.status)badges+='<span class="badge warn">'+esc(p.status)+'</span>';
     if(p.teammates_out&&p.teammates_out.length)badges+='<span class="badge warn">Teammate out</span>';
+    var fm=p.stats&&p.stats[r.stat]&&p.stats[r.stat].form;   // self-correction from his last game: [percent, why]
+    if(fm)badges+='<span class="badge">Form '+(fm[0]>0?'+':'\u2212')+Math.abs(fm[0])+'%</span>';
     var cst=calOf(r.stat); if(cst&&cst.status==='adjusted')badges+='<span class="badge">Adjusted using past results</span>'; else if(cst&&cst.status==='weak')badges+='<span class="badge warn">No better than the average</span>';
     var notes=injNotes(p);
+    if(fm)notes+='<p><strong>Learning from last game:</strong> '+(fm[0]>0?'raised ':'lowered ')+Math.abs(fm[0])+'% because he '+esc(fm[1])+'. Tested on past games, this kind of miss tends to carry into the next game.</p>';
     notes+='<p>Model expects <strong>'+r.mu.toFixed(2).replace(/\.?0+$/,'')+'</strong> '+esc(r.unit.toLowerCase())+'. Last-10-game average: '+r.avg10+'. '+(p.tag?esc(p.tag)+'.':'Plays about '+Math.round(p.minutes)+' minutes.')+'</p>';
     return '<article class="card'+(dim?' dim':'')+'" data-key="'+esc(sk)+'" data-base="'+esc(r.base)+'">'+
       '<div class="head"><div class="who"><div class="name">'+esc(p.name)+'</div>'+
@@ -1219,6 +1222,14 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       }
       h+=c+'</article>';
     });
+    var scd=C.nba&&C.nba.d&&C.nba.d.selfcorrect;
+    if(scd){
+      var sk=Object.keys(scd), onn=sk.filter(function(k){return scd[k].on});
+      h+='<article class="card"><div class="name">Learning from its misses (NBA)</div><p class="hint" style="margin:0">After every game the model checks where it missed and why: did the player play more or fewer <strong>minutes</strong> than usual, or produce more or less <strong>per minute</strong>? It re-learns how much each kind of miss carries into the next game on every refresh, using only games it had not seen, and switches the correction off for any stat where it does not help. Tested on past seasons it improved every stat it was switched on for, never made one worse. Football and NBA team results were tested too: there the daily refit already catches recent form, so no extra correction is used.</p>'+
+        '<div class="ctab" style="grid-template-columns:1.3fr .7fr .7fr .6fr"><span class="h">Stat</span><span class="h">Minutes</span><span class="h">Per minute</span><span class="h">Status</span>'+
+        sk.map(function(k){var x=scd[k];return '<span>'+esc(SC_STAT[k]||k)+'</span><span>'+(x.on?x.w_min.toFixed(2):'\u2013')+'</span><span>'+(x.on?x.w_rate.toFixed(2):'\u2013')+'</span><span>'+(x.on?'On':'Off')+'</span>'}).join('')+'</div>'+
+        '<div class="meta">The numbers are how strongly last game\'s miss moves the next prediction (0.10 = a 10% miss moves it about 1%). '+onn.length+' of '+sk.length+' stats on today. Minutes misses carry over far more than shooting luck.</div></article>';
+    }
     if(CAL&&CAL.sports){
       var rows=[]; Object.keys(CAL.sports).forEach(function(sp){Object.keys(CAL.sports[sp]).forEach(function(st){var c=CAL.sports[sp][st];rows.push({sp:(SC.sports[sp]||{}).name||sp,st:(SC_STAT[st]||st),c:c})})});
       if(rows.length)h+='<article class="card"><div class="name">Prop checks</div><p class="hint" style="margin:0">Each prop type needs '+CAL.min_n.check+' finished predictions from at least 5 different game days before it is judged. If its chances lean the same way too often (over '+CAL.min_n.adjust+' predictions), the page shifts them. "Weak" means no better than quoting the average over-rate.</p>'+

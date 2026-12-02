@@ -20,6 +20,7 @@ already in a player's recent minutes), or too small to see in the data we have.
 | Tennis | Court surface | men only (+0.003 log-loss); did not help for women, so off |
 | Tennis | Best of 3 / best of 5 | game-by-game simulation |
 | Football | Attack/defence ratings, league level | Dixon-Coles style model incl. European cups |
+| NBA props | Self-correction from last game, by cause (minutes / per minute) | re-learned every refresh, on only if it helps on unseen games (`selfcorrect.py`) |
 | All | Recalibration | prop types that lean one way over 300+ predictions and 5+ days get shifted |
 
 ## Tested and NOT used (no out-of-sample gain)
@@ -32,6 +33,7 @@ already in a player's recent minutes), or too small to see in the data we have.
 | NFL / college | Home field on player props, short week, own bye, opponent bye | directions flip between the two halves of the data; the few z > 2 results are what chance gives in 36 tests |
 | NFL / college | Bookmaker lines as prop inputs | only anytime TD helped (kept, see above) |
 | Football | Fixture congestion (days since last match, both teams) | 2,480 unseen matches, no coefficient significant, directions contradict |
+| Football, NBA teams | Recent prediction errors (form beyond the daily refit) | no carry-over: correlation -0.01 to +0.01 |
 | Football | Referee (Premier League only; no free referee data for other leagues) | cards: no gain (z = 0.0), fouls: z = 1.2, 1,260 unseen matches |
 
 ## Not available for free
