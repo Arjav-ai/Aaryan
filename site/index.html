@@ -261,6 +261,12 @@ h3{margin:14px 0 0}
 .lvact{margin:0}
 .bigscore{text-align:center;font-family:var(--font-head);font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
 .rbtn{white-space:nowrap}
+.qbtn{width:40px;padding:0!important;font-size:17px}
+.plbtn{min-width:56px;padding:0 12px!important;font-variant-numeric:tabular-nums}
+.plbtn.good{color:var(--good);border-color:var(--good);background:var(--good-soft)}
+.plbtn.bad{color:var(--bad);border-color:var(--bad);background:var(--bad-soft)}
+@media (max-width:420px){h1{font-size:clamp(18px,6.2vw,24px);white-space:nowrap}.hdr-actions{gap:6px}.hdr-actions .rbtn{padding:0 11px;font-size:13.5px}.qbtn{width:36px}.plbtn{min-width:48px}.bar{gap:8px}}
+@media (max-width:350px){h1{font-size:16px}.bar{gap:6px}.hdr-actions{gap:4px}.hdr-actions .rbtn{padding:0 7px;font-size:13px}.qbtn{width:30px}.plbtn{min-width:40px}}
 .daystrip{margin:0 0 2px}
 .mrow.past{cursor:default}
 .mrow.past .mod{padding-right:6px}
@@ -269,7 +275,7 @@ h3{margin:14px 0 0}
 .ctab .wrow.on{background:var(--accent-soft)}
 .brow .mact{grid-column:1/-1;align-items:center}
 .brow .mact button{min-height:36px;padding:0 12px}
-@media (max-width:340px){.sport{font-size:12px}.sports{padding:3px;gap:2px}h1{font-size:22px}.hdr-actions{gap:6px}.rbtn{padding:0 12px}}
+@media (max-width:340px){.sport{font-size:12px}.sports{padding:3px;gap:2px}}   /* title and header buttons: see the 420px / 350px rules */
 /* bet slip */
 .slp{padding:2px 10px;border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer;margin-left:6px}
 .slp.on{background:var(--accent-soft);border-color:var(--accent-soft);color:var(--accent)}
@@ -301,7 +307,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
 
 <div class="wrap">
   <header class="top">
-    <div class="bar"><h1>Prop Finder</h1><div class="hdr-actions"><button class="rbtn" id="helpbtn" type="button" aria-pressed="false">Help</button><button class="rbtn" id="recbtn" type="button" aria-pressed="false">My bets</button></div></div>
+    <div class="bar"><h1>Prop Finder</h1><div class="hdr-actions"><button class="rbtn qbtn" id="helpbtn" type="button" aria-pressed="false" aria-label="Help" title="Help">?</button><button class="rbtn plbtn" id="plbtn" type="button" aria-pressed="false" aria-label="This week's profit or loss: tap to show">P/L</button><button class="rbtn" id="recbtn" type="button" aria-pressed="false">My bets</button></div></div>
     <div class="sports" id="sports" role="group" aria-label="Sport"></div>
     <div class="statusrow"><span id="asof">Loading&#8230;</span><button class="rbtn" id="rbtn" type="button" hidden>Refresh now</button></div>
   </header>
@@ -1302,6 +1308,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
   var MONEY=[], MSTORE='local', MDOC=null, MSAVING=false, MPEND=false, MREADY=false;
   function moneySaveLocal(){try{localStorage.setItem('propfinder-money',JSON.stringify(MONEY))}catch(e){}}
   function moneySave(){
+    plBtn();
     if(MSTORE!=='db'){moneySaveLocal();return;}
     if(MSAVING){MPEND=true;return;}
     MSAVING=true;
@@ -1309,7 +1316,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       function(){MSAVING=false;MPEND=false;MSTORE='local';moneySaveLocal();if(S.view==='record')render();});
   }
   function moneyLoad(){
-    var c=window.claude, fin=function(){MREADY=true;if(S.view==='record'||S.view==='slip')render();};
+    var c=window.claude, fin=function(){MREADY=true;plBtn();if(S.view==='record'||S.view==='slip')render();};
     var local=function(){MSTORE='local';try{MONEY=JSON.parse(localStorage.getItem('propfinder-money')||'[]')}catch(e){MONEY=[]}if(!Array.isArray(MONEY))MONEY=[];fin();};
     if(!(c&&c.use)){local();return;}
     Promise.all([c.use('db'),c.use('user')]).then(function(r){
@@ -1394,6 +1401,16 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     }
     h+='<p class="hint">'+(MSTORE==='db'?'Saved privately to your Claude account, so it survives reloads and new devices.':'Saved on this device only (your Claude account storage was not available here).')+'</p>';
     return h;
+  }
+  function plShort(x){var a=Math.abs(x),s=x>0?'+':x<0?'\u2212':'';return s+(a>=10000?(a/1000).toFixed(a>=100000?0:1)+'k':Math.round(a).toLocaleString())}
+  function plBtn(){              // top-right button: hidden until tapped, then this week's profit/loss in green or red
+    var b=$('#plbtn'); if(!b)return;
+    b.setAttribute('aria-pressed',String(!!S.plshow)); b.classList.remove('good','bad');
+    if(!S.plshow){b.textContent='P/L';b.setAttribute('aria-label','This week\'s profit or loss: tap to show');return;}
+    if(!MREADY){b.textContent='\u2026';return;}
+    var st=moneyStats(), w=st.weeks[weekStart(ymd(Date.now()))], x=w?w.p:0;
+    b.textContent=plShort(x); if(x>0)b.classList.add('good'); else if(x<0)b.classList.add('bad');
+    b.setAttribute('aria-label','This week: '+moneyS(x)+'. Tap to hide'); b.title='This week (Mon\u2013Sun): '+moneyS(x);
   }
   function moneyAdd(e){e.id='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);e.t=Date.now();MONEY.push(e);moneySave();}
   function moneyFind(id){return MONEY.filter(function(e){return e.id===id})[0]}
@@ -1504,7 +1521,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       keep={key:act.closest('[data-key]').dataset.key,field:act.dataset.field,pos:act.selectionStart};
     }
     var sp=SPORTS[S.sport];
-    var rec=(S.view==='record'), lvw=(S.view==='live'), slv=(S.view==='slip'); slipBar(); if(typeof lPanel==='function')lPanel(); $('#recbtn').setAttribute('aria-pressed',String(rec)); $('#livebtn').setAttribute('aria-pressed',String(lvw)); 
+    var rec=(S.view==='record'), lvw=(S.view==='live'), slv=(S.view==='slip'); slipBar(); plBtn(); if(typeof lPanel==='function')lPanel(); $('#recbtn').setAttribute('aria-pressed',String(rec)); $('#livebtn').setAttribute('aria-pressed',String(lvw)); 
     if(sp.tabs.indexOf(S.tab)<0)S.tab=sp.tabs.indexOf('probable')>=0?'probable':sp.tabs[0];
     $('#sports').innerHTML=Object.keys(SPORTS).map(function(k){return '<button class="sport" data-sport="'+k+'" aria-pressed="'+(k===S.sport)+'">'+SPORTS[k].label+'</button>'}).join('');
     $('#tabs').innerHTML=sp.tabs.map(function(tb){var sel=(tb===S.tab&&!rec&&!lvw&&!slv);return '<button class="tab" role="tab" data-tab="'+tb+'" aria-selected="'+sel+'"><span class="ico">'+ICON[tb]+'</span><span class="lab">'+((sp.names&&sp.names[tb])||DOCKNAME[tb])+'</span>'+(tb==='best'?'<span class="n" id="n-best">0</span>':'')+'</button>'}).join('');
@@ -1576,6 +1593,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
 
   document.addEventListener('click',function(ev){
     var t=ev.target.closest('button'); if(!t)return;
+    if(t.id==='plbtn'){S.plshow=!S.plshow;plBtn();return;}      // show / hide this week's P/L in place: no navigation
     if(t.dataset.mny){moneyClick(t);return;}
     if(t.dataset.mpl||t.dataset.mkind){            // toggles inside a form: no re-render, so typed values stay
       if(t.dataset.mpl)S.mplsign=t.dataset.mpl; else S.mkind=t.dataset.mkind;
