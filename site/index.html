@@ -261,6 +261,14 @@ h3{margin:14px 0 0}
 .lvact{margin:0}
 .bigscore{text-align:center;font-family:var(--font-head);font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
 .rbtn{white-space:nowrap}
+.daystrip{margin:0 0 2px}
+.mrow.past{cursor:default}
+.mrow.past .mod{padding-right:6px}
+.pos{color:var(--good);font-weight:600} .neg{color:var(--bad);font-weight:600}
+.ctab .wrow{grid-column:1/-1;display:grid;grid-template-columns:1.6fr .5fr .8fr .9fr;gap:4px 8px;border:0;background:none;padding:6px 4px;margin:0 -4px;border-radius:8px;text-align:left;font:inherit;font-variant-numeric:tabular-nums;cursor:pointer;color:inherit}
+.ctab .wrow.on{background:var(--accent-soft)}
+.brow .mact{grid-column:1/-1;align-items:center}
+.brow .mact button{min-height:36px;padding:0 12px}
 @media (max-width:340px){.sport{font-size:12px}.sports{padding:3px;gap:2px}h1{font-size:22px}.hdr-actions{gap:6px}.rbtn{padding:0 12px}}
 /* bet slip */
 .slp{padding:2px 10px;border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer;margin-left:6px}
@@ -831,6 +839,11 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       open.slice(0,3).map(function(x){return '<div class="pin-r"><span class="pin-l">'+esc(x.b.lab)+'<small>'+esc(x.b.gl||'')+'</small></span><b>'+fmtOdds(x.b.od)+'</b></div>'}).join('')+(open.length>3?'<div class="meta">+ '+(open.length-3)+' more</div>':'')+'</section>';
   }
   function matchListHTML(){
+    var strip=dayStripHTML();
+    if(S.pday)return strip+pastDayHTML(S.pday);
+    return strip+upcomingListHTML();
+  }
+  function upcomingListHTML(){
     var ip=openBetsHTML()+inPlayHTML();
     var ms=matchesVisible(); if(!ms.length&&ip)return ip+none('No '+nouns()+' found',''); if(!ms.length)return none('No '+nouns()+' found',cur.d.games.some(function(g){return g.league})?'Try another league or team.':'Try another team.');
     var out='',last='';
@@ -986,7 +999,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       return r[1].id().then(function(id){if(!id)throw new Error('no id');DBDOC=r[0].doc('data/users/'+id+'/ledger');return DBDOC.get();});
     }).then(function(snap){LSTORE='db';var d=snap.exists?snap.data():null;LEDGER=d&&d.bets?JSON.parse(JSON.stringify(d.bets)):[];fin();}).catch(local);
   }
-  function loadResults(){fetch('results.json').then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(d){RESULTS=d;if(S.view==='record')render();}).catch(function(){RESULTS=null});}
+  function loadResults(){fetch('results.json').then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(d){RESULTS=d;},function(){RESULTS=null}).then(function(){if(RESULTS&&cur&&(S.view==='record'||(S.tab==='matches'&&!S.view)))render();});}   // a drawing error must not throw the results away
   function gameKey(g){return S.sport==='football'?String(g.id):g.date+'|'+g.home}
   function stateFor(k){var st=S.rows[k.slice(2)];return st&&st.odds>1?st:null}
   function betId(k){var st=stateFor(k);return st?k+'|'+(st.line==null?'':st.line)+'|'+st.odds:null}
@@ -999,12 +1012,12 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
   /* ---------- bet slip: combine several bets (the legs' chances multiply; the page says when that is not true) ---------- */
   var SLIP=[], SKEY='propfinder-slip';
   try{SLIP=JSON.parse(localStorage.getItem(SKEY)||'[]');if(!Array.isArray(SLIP))SLIP=[];}catch(e){SLIP=[];}
-  function slipSave(){try{localStorage.setItem(SKEY,JSON.stringify(SLIP))}catch(e){}}
+  function slipSave(){S.slipSaved=false;try{localStorage.setItem(SKEY,JSON.stringify(SLIP))}catch(e){}}
   function inSlip(k){var id=betId(k);return !!id&&SLIP.some(function(l){return l.lk===k&&l.id===id})}
   function slipBtn(k){var on=inSlip(k);return '<button type="button" class="slp'+(on?' on':'')+'" data-slip="'+esc(k)+'">'+(on?'In slip \u2713':'Add to slip')+'</button>'}
   function slipToggle(k){
     if(inSlip(k)){SLIP=SLIP.filter(function(l){return l.lk!==k});}
-    else{var b=makeBet(k); if(!b)return; SLIP=SLIP.filter(function(l){return l.lk!==k}); SLIP.push({lk:k,id:b.id,sp:b.sp,od:b.od,p:b.p,lab:b.lab,gl:b.gl,gk:b.gk||null,ty:b.ty});}
+    else{var b=makeBet(k); if(!b)return; SLIP=SLIP.filter(function(l){return l.lk!==k}); SLIP.push({lk:k,id:b.id,sp:b.sp,od:b.od,p:b.p,lab:b.lab,gl:b.gl,gk:b.gk||null,ty:b.ty,b:b});}   // b: the full bet, so a saved parlay can settle itself
     slipSave(); render();
   }
   function slipPct(x){return x<0.01?'under 1%':Math.round(x*100)+'%'}
@@ -1031,7 +1044,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     h+='<article class="card" id="slipsum"><div class="mk-title">Combined bet</div><div id="slipcalc">'+slipSumHTML()+'</div>'+
       '<label class="field"><span>Your bookmaker\'s price for the combined bet (optional)</span><input id="slipbook" data-field="slipbook" type="number" inputmode="decimal" step="0.01" min="1" placeholder="e.g. 7.20" value="'+(S.slipBook||'')+'"></label>'+
       '<div class="meta">Bookmakers often pay less than the odds multiplied together. Type their price to see the real edge.</div></article>';
-    return h;
+    return h+slipSaveHTML();
   }
   function slipBar(){
     var b=$('#slipbar'); if(!b)return;
@@ -1239,10 +1252,11 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     h+='<p class="hint">Players who did not play are left out. Chances are marked at the model\'s own middle line, not at lines a bookmaker would offer. The model has not been compared with real bookmaker prices except where stated above.</p>';
     return h;
   }
-  function recTabs(){return '<div class="seg" role="group" aria-label="Record view"><button data-rtab="mine" aria-pressed="'+(S.rtab!=='model'&&S.rtab!=='book')+'">My bets</button><button data-rtab="model" aria-pressed="'+(S.rtab==='model')+'">Model record</button><button data-rtab="book" aria-pressed="'+(S.rtab==='book')+'">Vs bookmaker</button></div>'}
+  function recTabs(){return '<div class="seg" role="group" aria-label="Record view"><button data-rtab="mine" aria-pressed="'+(['model','book','money'].indexOf(S.rtab)<0)+'">My bets</button><button data-rtab="money" aria-pressed="'+(S.rtab==='money')+'">Profit</button><button data-rtab="model" aria-pressed="'+(S.rtab==='model')+'">Model</button><button data-rtab="book" aria-pressed="'+(S.rtab==='book')+'">Vs book</button></div>'}
   function recordHTML(){
     if(S.rtab==='model'){loadScorecard();return recTabs()+modelRecordHTML();}
     if(S.rtab==='book')return recTabs()+bookBoardHTML();
+    if(S.rtab==='money')return recTabs()+moneyHTML();
     return recTabs()+recordMine();
   }
   function recordMine(){
@@ -1279,6 +1293,193 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     }).join('')+'</article>';
     html+='<p class="hint">'+(LSTORE==='db'?'Saved privately to your Claude account, so it survives reloads and new devices.':'Saved on this device only (your Claude account storage was not available here).')+' Results come from each refresh'+(RESULTS?' (latest results: '+new Date(RESULTS.generated_at).toLocaleString([],{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+')':' (not loaded yet)')+', so a bet can show "waiting" until the next one. Stakes are 1 unit per bet.</p>';
     return html;
+  }
+
+  /* ---------- Profit tracker: real stakes, singles and parlays, weekly profit/loss. Entries:
+     {id, t (created), d (YYYY-MM-DD), k: 'bet'|'parlay'|'pl', desc, stake, odds, st: 'open'|'won'|'lost'|'void'|'cashout', ret (cash-out amount),
+      pl (signed amount, k='pl' only), legs (bets saved from the slip: settle themselves from real results)}
+     Saved privately to the viewer's Claude account (database), or on this device when that is not available. ---------- */
+  var MONEY=[], MSTORE='local', MDOC=null, MSAVING=false, MPEND=false, MREADY=false;
+  function moneySaveLocal(){try{localStorage.setItem('propfinder-money',JSON.stringify(MONEY))}catch(e){}}
+  function moneySave(){
+    if(MSTORE!=='db'){moneySaveLocal();return;}
+    if(MSAVING){MPEND=true;return;}
+    MSAVING=true;
+    MDOC.set({v:1,entries:MONEY}).then(function(){MSAVING=false;if(MPEND){MPEND=false;moneySave();}},
+      function(){MSAVING=false;MPEND=false;MSTORE='local';moneySaveLocal();if(S.view==='record')render();});
+  }
+  function moneyLoad(){
+    var c=window.claude, fin=function(){MREADY=true;if(S.view==='record'||S.view==='slip')render();};
+    var local=function(){MSTORE='local';try{MONEY=JSON.parse(localStorage.getItem('propfinder-money')||'[]')}catch(e){MONEY=[]}if(!Array.isArray(MONEY))MONEY=[];fin();};
+    if(!(c&&c.use)){local();return;}
+    Promise.all([c.use('db'),c.use('user')]).then(function(r){
+      if(!r[0]||!r[1])throw new Error('no db');
+      return r[1].id().then(function(id){if(!id)throw new Error('no id');MDOC=r[0].doc('data/users/'+id+'/money');return MDOC.get();});
+    }).then(function(snap){MSTORE='db';var d=snap.exists?snap.data():null;MONEY=d&&d.entries?JSON.parse(JSON.stringify(d.entries)):[];fin();}).catch(local);
+  }
+  function ymd(t){var d=new Date(t);return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+  function weekStart(ds){var d=new Date(ds+'T12:00:00');var w=(d.getDay()+6)%7;d.setDate(d.getDate()-w);return ymd(d)}   // Monday
+  function weekLabel(ws){var a=new Date(ws+'T12:00:00'),b=new Date(a);b.setDate(b.getDate()+6);var f=function(x){return x.toLocaleDateString([],{day:'numeric',month:'short'})};return f(a)+' \u2013 '+f(b)}
+  function money2(x){return (x<0?'\u2212':'')+Math.abs(x).toFixed(2)}
+  function moneyS(x){return (x>0?'+':x<0?'\u2212':'')+Math.abs(x).toFixed(2)}
+  function legsState(e){            // a parlay saved from the slip: settle from the legs' real results
+    var out='won', voidOdds=1, note=[];
+    for(var i=0;i<e.legs.length;i++){
+      var r=settle(e.legs[i]);
+      if(r.s==='lost')return{st:'lost'};
+      if(r.s==='void'||r.s==='push'){voidOdds*=e.legs[i].od;continue;}
+      if(r.s!=='won')out='open';
+    }
+    return out==='open'?{st:'open'}:{st:'won',odds:e.odds/voidOdds};
+  }
+  function entryNow(e){             // current status and profit (open entries have no profit yet)
+    if(e.k==='pl')return{st:'done',p:e.pl};
+    var st=e.st, odds=e.odds;
+    if(e.legs&&e.legs.length&&st==='open'&&RESULTS){var s=legsState(e);st=s.st;if(s.odds)odds=s.odds;}
+    var p=st==='won'?e.stake*(odds-1):st==='lost'?-e.stake:st==='cashout'?(e.ret||0)-e.stake:st==='void'?0:null;
+    return{st:st,p:p,odds:odds};
+  }
+  function moneyStats(){
+    var weeks={}, open=0, all=0;
+    MONEY.forEach(function(e){var n=entryNow(e);if(n.p==null){open++;return;}var w=weekStart(e.d);var o=weeks[w]=weeks[w]||{n:0,staked:0,p:0};o.n++;o.staked+=e.k==='pl'?0:e.stake;o.p+=n.p;all+=n.p;});
+    return{weeks:weeks,open:open,all:all};
+  }
+  function moneyFormHTML(){
+    var today=ymd(Date.now());
+    if(S.mform==='pl')return '<article class="card" id="mform"><div class="name">Add a profit or loss</div><p class="hint" style="margin:0">For days you did not log every bet: just the total.</p>'+
+      '<div class="seg" role="group" aria-label="Profit or loss"><button data-mpl="win" aria-pressed="'+(S.mplsign!=='loss')+'">Profit</button><button data-mpl="loss" aria-pressed="'+(S.mplsign==='loss')+'">Loss</button></div>'+
+      '<div class="grid2"><label class="field"><span>Amount</span><input id="m-amt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="e.g. 250"></label><label class="field"><span>Date</span><input id="m-date" type="date" value="'+today+'"></label></div>'+
+      '<label class="field"><span>Note (optional)</span><input id="m-desc" type="text" placeholder="e.g. Sunday football"></label>'+
+      '<div class="rrow"><button type="button" class="primary" data-mny="savepl">Save</button><button type="button" data-mny="cancel">Cancel</button></div><div class="meta" id="m-err"></div></article>';
+    if(S.mform==='bet')return '<article class="card" id="mform"><div class="name">Add a bet</div>'+
+      '<div class="seg" role="group" aria-label="Kind"><button data-mkind="bet" aria-pressed="'+(S.mkind!=='parlay')+'">Single</button><button data-mkind="parlay" aria-pressed="'+(S.mkind==='parlay')+'">Parlay</button></div>'+
+      '<label class="field"><span>What you bet on</span><input id="m-desc" type="text" placeholder="'+(S.mkind==='parlay'?'e.g. Arsenal + Barcelona + over 2.5':'e.g. Jokic over 27.5 points')+'"></label>'+
+      '<div class="grid2"><label class="field"><span>Stake</span><input id="m-stake" type="number" inputmode="decimal" step="0.01" min="0" placeholder="e.g. 100"></label><label class="field"><span>Odds (decimal)</span><input id="m-odds" type="number" inputmode="decimal" step="0.01" min="1" placeholder="e.g. 1.90"></label></div>'+
+      '<div class="grid2"><label class="field"><span>Date</span><input id="m-date" type="date" value="'+today+'"></label><label class="field"><span>Result</span><select id="m-st"><option value="open">Not decided yet</option><option value="won">Won</option><option value="lost">Lost</option><option value="void">Void / refunded</option></select></label></div>'+
+      '<div class="rrow"><button type="button" class="primary" data-mny="savebet">Save</button><button type="button" data-mny="cancel">Cancel</button></div><div class="meta" id="m-err"></div></article>';
+    return '';
+  }
+  function entryRow(e){
+    var n=entryNow(e), cls=n.p==null?'neutral':(n.p>0?'good':(n.p<0?'bad':'neutral'));
+    var head=e.k==='pl'?(e.pl>=0?'Profit':'Loss')+(e.desc?': '+e.desc:''):(e.desc||(e.k==='parlay'?'Parlay':'Bet'));
+    var meta=new Date(e.d+'T12:00:00').toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'})+(e.k==='pl'?' \u00b7 total entered':' \u00b7 '+(e.k==='parlay'?'parlay'+(e.legs?' of '+e.legs.length:''):'single')+' \u00b7 stake '+money2(e.stake)+' at '+(n.odds||e.odds).toFixed(2));
+    var res=n.p==null?'Open':moneyS(n.p);
+    var acts='';
+    if(e.k!=='pl'&&n.st==='open'){
+      acts='<div class="rrow mact">'+(e.legs?'<span class="meta">Settles by itself from the results; or mark it:</span>':'')+'<button type="button" data-mny="won" data-mid="'+esc(e.id)+'">Won</button><button type="button" data-mny="lost" data-mid="'+esc(e.id)+'">Lost</button><button type="button" data-mny="void" data-mid="'+esc(e.id)+'">Void</button><button type="button" data-mny="cash" data-mid="'+esc(e.id)+'">Cashed out</button></div>'+
+        (S.mcash===e.id?'<div class="grid2"><label class="field"><span>Cash-out amount received</span><input id="m-cash" type="number" inputmode="decimal" step="0.01" min="0"></label><div class="rrow" style="align-self:end"><button type="button" class="primary" data-mny="cashsave" data-mid="'+esc(e.id)+'">Save</button></div></div>':'');
+    }
+    if(e.legs)meta+='<br>'+e.legs.map(function(l){var r=settle(l);return esc(l.lab)+(r.s==='won'?' \u2713':r.s==='lost'?' \u2717':r.s==='void'||r.s==='push'?' (void)':'')}).join(' \u00b7 ');
+    return '<div class="brow"><div><div class="name" style="font-size:15px">'+esc(head)+'</div><div class="meta">'+meta+'</div></div><div class="bres '+cls+'">'+res+'</div>'+acts+'<button type="button" class="del" data-mny="del" data-mid="'+esc(e.id)+'">Remove</button></div>';
+  }
+  function moneyHTML(){
+    if(!MREADY)return '<div class="empty"><strong>Loading\u2026</strong></div>';
+    var st=moneyStats(), tw=weekStart(ymd(Date.now())), lw=(function(){var d=new Date(tw+'T12:00:00');d.setDate(d.getDate()-7);return ymd(d)})();
+    var p=function(w){return st.weeks[w]?st.weeks[w].p:0}, tile=function(x,l){return '<div class="tile '+(x>0?'good':x<0?'bad':'')+'"><b>'+moneyS(x)+'</b><span>'+l+'</span></div>'};
+    var h='<article class="card"><div class="name">Profit tracker</div><div class="tiles">'+tile(p(tw),'this week')+tile(p(lw),'last week')+tile(st.all,'all time')+'</div>'+
+      '<div class="rrow"><button type="button" class="primary" data-mny="addbet">+ Add a bet</button><button type="button" data-mny="addpl">+ Add profit / loss</button></div>'+
+      '<div class="meta">Weeks run Monday to Sunday. Amounts are in your own currency. '+(st.open?st.open+' bet'+(st.open>1?'s':'')+' not decided yet. ':'')+'Tip: build a parlay in the Bet slip and save it here, and it settles by itself.</div></article>';
+    h+=moneyFormHTML();
+    var open=MONEY.filter(function(e){return entryNow(e).p==null}).sort(function(a,b){return b.t-a.t});
+    if(open.length)h+='<article class="card"><div class="name">Not decided yet</div>'+open.map(entryRow).join('')+'</article>';
+    var ws=Object.keys(st.weeks).sort().reverse();
+    if(ws.length){
+      var sel=S.mweek&&st.weeks[S.mweek]?S.mweek:ws[0];
+      h+='<article class="card"><div class="name">Week by week</div><div class="ctab" style="grid-template-columns:1.6fr .5fr .8fr .9fr"><span class="h">Week</span><span class="h">Bets</span><span class="h">Staked</span><span class="h">Profit</span>'+
+        ws.map(function(w){var o=st.weeks[w];return '<button type="button" class="wrow'+(w===sel?' on':'')+'" data-mweek="'+w+'"><span>'+esc(weekLabel(w))+'</span><span>'+o.n+'</span><span>'+(o.staked?money2(o.staked):'\u2013')+'</span><span class="'+(o.p>0?'pos':o.p<0?'neg':'')+'">'+moneyS(o.p)+'</span></button>'}).join('')+'</div><div class="meta">Tap a week to see its entries.</div></article>';
+      var ents=MONEY.filter(function(e){var n=entryNow(e);return n.p!=null&&weekStart(e.d)===sel}).sort(function(a,b){return b.d<a.d?-1:b.d>a.d?1:b.t-a.t});
+      h+='<article class="card"><div class="name">'+esc(weekLabel(sel))+'</div>'+ents.map(entryRow).join('')+'</article>';
+    }else if(!open.length){
+      h+='<div class="empty"><strong>Nothing tracked yet</strong>Add a bet, a parlay, or just a day\'s profit or loss.</div>';
+    }
+    h+='<p class="hint">'+(MSTORE==='db'?'Saved privately to your Claude account, so it survives reloads and new devices.':'Saved on this device only (your Claude account storage was not available here).')+'</p>';
+    return h;
+  }
+  function moneyAdd(e){e.id='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);e.t=Date.now();MONEY.push(e);moneySave();}
+  function moneyFind(id){return MONEY.filter(function(e){return e.id===id})[0]}
+  function moneyClick(t){
+    var a=t.dataset.mny, e=t.dataset.mid?moneyFind(t.dataset.mid):null, err=function(m){var x=$('#m-err');if(x)x.textContent=m;};
+    var num=function(id){var v=parseFloat(String(($(id)||{}).value||'').replace(',','.'));return isNaN(v)?null:v};
+    if(a==='addbet'){S.mform='bet';S.mkind='bet';}            // forms always open on the first choice: no leftover Loss from last time
+    else if(a==='addpl'){S.mform='pl';S.mplsign='win';}
+    else if(a==='cancel'){S.mform=null;}
+    else if(a==='savebet'){
+      var stake=num('#m-stake'), odds=num('#m-odds'), d=($('#m-date')||{}).value||ymd(Date.now());
+      if(!(stake>0))return err('Type the stake.'); if(!(odds>1))return err('Type the odds as a decimal above 1 (e.g. 1.90).');
+      moneyAdd({k:S.mkind==='parlay'?'parlay':'bet',d:d,desc:($('#m-desc')||{}).value||'',stake:stake,odds:odds,st:($('#m-st')||{}).value||'open'});
+      S.mform=null; S.mweek=weekStart(d);
+    }
+    else if(a==='savepl'){
+      var amt=num('#m-amt'), d2=($('#m-date')||{}).value||ymd(Date.now());
+      if(amt==null||amt<0)return err('Type the amount.');
+      moneyAdd({k:'pl',d:d2,desc:($('#m-desc')||{}).value||'',pl:S.mplsign==='loss'?-amt:amt});
+      S.mform=null; S.mweek=weekStart(d2);
+    }
+    else if(e&&(a==='won'||a==='lost'||a==='void')){e.st=a;S.mcash=null;moneySave();}
+    else if(e&&a==='cash'){S.mcash=S.mcash===e.id?null:e.id;}
+    else if(e&&a==='cashsave'){var r=num('#m-cash');if(r==null||r<0)return;e.st='cashout';e.ret=r;S.mcash=null;moneySave();}
+    else if(e&&a==='del'){MONEY=MONEY.filter(function(x){return x.id!==e.id});moneySave();}
+    else if(a==='slipsave'){
+      var sk=num('#slip-stake'); if(!(sk>0)){var x=$('#slip-err');if(x)x.textContent='Type the stake first.';return;}
+      var s=slipSums(), book=parseFloat(S.slipBook)||0, legs=SLIP.map(function(l){return l.b||makeBet(l.lk)}).filter(Boolean);
+      moneyAdd({k:SLIP.length>1?'parlay':'bet',d:ymd(Date.now()),desc:SLIP.map(function(l){return l.lab}).join(' + '),stake:sk,odds:book>1?book:s.od,st:'open',legs:legs.length===SLIP.length?legs:null});
+      S.slipSaved=true;
+    }
+    render();
+  }
+  function slipSaveHTML(){
+    if(!MREADY)return '';
+    if(S.slipSaved)return '<article class="card"><div class="verdict good"><strong>Saved to your profit tracker.</strong> It settles by itself when the results are in. <button type="button" class="link" data-rtab2="money">Open the tracker</button></div></article>';
+    return '<article class="card"><div class="mk-title">Placed it? Save it to the profit tracker</div><div class="grid2"><label class="field"><span>Stake</span><input id="slip-stake" type="number" inputmode="decimal" step="0.01" min="0" placeholder="e.g. 100"></label><div class="rrow" style="align-self:end"><button type="button" class="primary" data-mny="slipsave">Save</button></div></div><div class="meta" id="slip-err">Uses your bookmaker\'s price above if you typed one, otherwise the odds multiplied together.</div></article>';
+  }
+
+  /* ---------- Past days: finished games with the model's pre-game chances (results.json + prediction_log.json) ---------- */
+  var PLOG=null, PLOGSTATE='idle', PLOGIDX=null;
+  function loadPlog(){
+    if(PLOGSTATE!=='idle')return; PLOGSTATE='loading';
+    fetch('prediction_log.json',{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(d){PLOG=d;PLOGSTATE='done';PLOGIDX=null;render();}).catch(function(){PLOGSTATE='failed';render();});
+  }
+  function plogFind(sp,x){
+    if(!PLOG)return null;
+    if(!PLOGIDX){PLOGIDX={};Object.keys(PLOG.games).forEach(function(k){var g=PLOG.games[k];PLOGIDX[k]=g;PLOGIDX[g.sport+'|'+g.date+'|'+g.home]=g;});}
+    if(sp==='football')return PLOGIDX['football:'+x.key]||null;
+    if(sp==='tennis'&&x.id&&PLOGIDX['tennis:'+x.id])return PLOGIDX['tennis:'+x.id];
+    return PLOGIDX[sp+'|'+x.date+'|'+x.home]||null;
+  }
+  function pastList(sp){return RESULTS&&RESULTS[sp]?RESULTS[sp].filter(function(x){return x.date}):[]}
+  function pastDays(){
+    var seen={}, today=ymd(Date.now());
+    pastList(S.sport).forEach(function(x){if(x.date<=today)seen[x.date]=1});
+    return Object.keys(seen).sort().reverse().slice(0,21);
+  }
+  function dayChip(d){var x=new Date(d+'T12:00:00'),y=new Date();y.setDate(y.getDate()-1);var lab=ymd(x)===ymd(y)?'Yesterday':ymd(x)===ymd(Date.now())?'Today':x.toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'});return lab}
+  function dayStripHTML(){
+    var ds=pastDays(); if(!ds.length)return '';
+    return '<div class="chips daystrip" role="group" aria-label="Day"><button class="chip" data-pday="" aria-pressed="'+(!S.pday)+'">Upcoming</button>'+
+      ds.map(function(d){return '<button class="chip" data-pday="'+d+'" aria-pressed="'+(S.pday===d)+'">'+esc(dayChip(d))+'</button>'}).join('')+'</div>';
+  }
+  function pastDayHTML(d){
+    loadPlog();
+    var sp=S.sport, rows=pastList(sp).filter(function(x){return x.date===d}), fb=sp==='football', tennis=sp==='tennis';
+    if(S.lg&&S.lg!=='all'&&fb)rows=rows.filter(function(x){return x.league===S.lg});
+    var q=(S.q||'').toLowerCase(); if(q)rows=rows.filter(function(x){return (x.home+' '+x.away).toLowerCase().indexOf(q)>=0});
+    if(!rows.length)return '<div class="empty"><strong>No finished '+nouns()+' that day</strong>Pick another day.</div>';
+    var right=0, called=0;
+    var html=rows.map(function(x){
+      var lg=plogFind(sp,x), hs=fb?x.home_goals:(tennis?x.home_sets:x.home_pts), as=fb?x.away_goals:(tennis?x.away_sets:x.away_pts);
+      var res=hs>as?'home':hs<as?'away':'draw', pr=null, pick=null;
+      if(lg&&lg.p_home!=null){pr={home:lg.p_home,draw:lg.p_draw||0,away:1-lg.p_home-(lg.p_draw||0)};pick=['home','draw','away'].reduce(function(a,b){return pr[b]>pr[a]?b:a},'home');}
+      if(x.void)pick=null;
+      if(pick){called++;if(pick===res)right++;}
+      var sides=(fb||tennis)?['home','away']:['away','home'];
+      var cidp=function(sd){return fb?(x[sd+'_id']||'none'):sp==='nba'?'nba/'+x[sd]:'none'};
+      var nm=function(sd){return x[sd]};
+      return '<div class="mrow past"><div class="mmeta"><span>Final'+(x.extra?' \u00b7 score after 90 min ('+(x.extra==='pen'?'went to penalties':'went to extra time')+')':'')+(x.void?' \u00b7 not completed':'')+'</span><span>'+esc(x.league_name||SPORTS[sp].lname||'')+'</span></div>'+
+        sides.map(function(sd){return '<div class="mline">'+crest(cidp(sd),nm(sd),32)+'<span class="mname">'+esc(nm(sd))+'</span>'+(pr?'<span class="mod" title="model before the start">'+pct1(pr[sd])+'</span>':'')+'<b class="mscore">'+(sd==='home'?hs:as)+'</b></div>'}).join('')+
+        '<div class="mfoot">'+(fb&&pr?'<span>Draw '+pct1(pr.draw)+'</span>':'')+(pick?'<span class="'+(pick===res?'pos':'neg')+'">Model\'s pick: '+esc(pick==='draw'?'draw':nm(pick))+(pick===res?' \u2713':' \u2717')+'</span>':'<span>'+(PLOGSTATE==='loading'?'Loading the model\'s pre-game chances\u2026':'No pre-game chance saved for this one')+'</span>')+'</div></div>';
+    }).join('');
+    var sum=called?'<article class="card"><div class="meta"><strong>'+esc(dayChip(d))+':</strong> the model\'s pick was right in '+right+' of '+called+' '+nouns()+(called>=1?' ('+Math.round(right/called*100)+'%)':'')+'. Grey numbers are its chances before the start; the scores are final'+(fb?' (90 minutes)':'')+'. One day is mostly luck: see Model record for the long run.</div></article>':'';
+    return sum+html;
   }
 
   /* ---------- page ---------- */
@@ -1375,6 +1576,16 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
 
   document.addEventListener('click',function(ev){
     var t=ev.target.closest('button'); if(!t)return;
+    if(t.dataset.mny){moneyClick(t);return;}
+    if(t.dataset.mpl||t.dataset.mkind){            // toggles inside a form: no re-render, so typed values stay
+      if(t.dataset.mpl)S.mplsign=t.dataset.mpl; else S.mkind=t.dataset.mkind;
+      t.parentNode.querySelectorAll('button').forEach(function(b){b.setAttribute('aria-pressed',String(b===t))});
+      if(t.dataset.mkind){var di=$('#m-desc');if(di)di.placeholder=S.mkind==='parlay'?'e.g. Arsenal + Barcelona + over 2.5':'e.g. Jokic over 27.5 points';}
+      return;
+    }
+    if(t.dataset.mweek){S.mweek=t.dataset.mweek;render();return;}
+    if(t.dataset.rtab2){S.view='record';S.rtab=t.dataset.rtab2;render();window.scrollTo(0,0);return;}
+    if(t.dataset.pday!=null){S.pday=t.dataset.pday||null;S.match=null;render();return;}
     if(t.id==='recbtn'){S.view=S.view==='record'?null:'record';render();window.scrollTo(0,0);}
     else if(t.id==='livebtn'){S.view=S.view==='live'?null:'live';if(S.view==='live')loadLive();render();window.scrollTo(0,0);}
     else if(t.dataset.lv==='update'){lvStart();}
@@ -1393,7 +1604,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     else if(t.dataset.slipdel){SLIP.splice(parseInt(t.dataset.slipdel,10),1);slipSave();render();}
     else if(t.dataset.slipclear){SLIP=[];slipSave();S.slipBook='';S.view=null;render();}
     else if(t.dataset.del){LEDGER=LEDGER.filter(function(b){return b.id!==t.dataset.del});ledgerSave();render();}
-    else if(t.dataset.sport){S.view=null;if(t.dataset.sport===S.sport)render();else switchSport(t.dataset.sport);}
+    else if(t.dataset.sport){S.view=null;S.pday=null;if(t.dataset.sport===S.sport)render();else switchSport(t.dataset.sport);}
     else if(t.dataset.tab){S.tab=t.dataset.tab;S.match=null;S.lm=null;S.shown=PAGE;save();render();window.scrollTo(0,0);}
     else if(t.dataset.stat){S.stat=t.dataset.stat;S.shown=PAGE;save();render();}
     else if(t.dataset.side){S.side=t.dataset.side;save();render();}
@@ -1673,6 +1884,6 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
   }catch(e){}
 
   S.intro=(lget(IKEY)!=='1'); loadResults(); loadLive(); liveDb(); loadCal();
-  loadSport(S.sport,function(){show(false);ledgerLoad();pricesLoad();});
+  loadSport(S.sport,function(){show(false);ledgerLoad();pricesLoad();moneyLoad();});
 })();
 </script>

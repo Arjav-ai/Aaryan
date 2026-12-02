@@ -28,8 +28,29 @@ def check_players(d, min_players, problems):
                 problems.append(f"bad numbers for {p['name']} {s}"); return
 
 
+PUBLISHED = ["predictions.json", "predictions_soccer.json", "predictions_nfl.json", "predictions_cfb.json", "predictions_tennis.json",
+             "results.json", "live.json", "scorecard.json", "calibration.json", "prediction_log.json"]
+
+
+def strict_json_problems() -> list[str]:
+    """Every file the page reads must be strict JSON: Python happily writes NaN/Infinity, browsers refuse the whole file."""
+    out = []
+    def reject(c):
+        raise ValueError(f"contains {c}")
+    for f in PUBLISHED:
+        p = Path("data") / f
+        if p.exists():
+            try:
+                json.loads(p.read_text(), parse_constant=reject)
+            except ValueError as e:
+                out.append(f"{f}: not readable by the page ({e})")
+    return out
+
+
 def main() -> int:
     bad = False
+    for p in strict_json_problems():
+        print("FILE PROBLEM:", p); bad = True
     conn = sqlite3.connect(DB_PATH)
     for t, floor in MIN_ROWS.items():
         n = conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]

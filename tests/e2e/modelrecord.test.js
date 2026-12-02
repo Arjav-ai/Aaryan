@@ -20,7 +20,7 @@ async function open(b, route) {
   const b = await chromium.launch();
   let p = await open(b, r => r.fulfill({ json: SC0 }));
   await p.click('#recbtn'); await p.waitForTimeout(300);
-  ok('Record opens on My bets with a switches to Model record and Vs bookmaker', (await p.locator('[data-rtab]').count())===3 && (await p.locator('[data-rtab=mine]').getAttribute('aria-pressed'))==='true' && /Nothing tracked yet/.test(await p.locator('#list').innerText()));
+  ok('Record opens on My bets with switches to Profit, Model record and Vs bookmaker', (await p.locator('[data-rtab]').count())===4 && (await p.locator('[data-rtab=mine]').getAttribute('aria-pressed'))==='true' && /Nothing tracked yet/.test(await p.locator('#list').innerText()));
   await p.click('[data-rtab=model]'); await p.waitForSelector('.tested'); 
   const txt = await p.locator('#list').innerText();
   ok('Model record explains the two kinds of evidence', /Tested on past games/.test(txt) && /Live record/.test(txt) && /saved before the game starts/.test(txt));
