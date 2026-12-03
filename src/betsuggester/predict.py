@@ -42,7 +42,7 @@ def get_json(url: str, **params) -> dict:
     return r.json()
 
 
-def upcoming_games(days: int = 2) -> list[dict]:
+def upcoming_games(days: int = 4) -> list[dict]:   # 4 days: quiet nights (2-3 games) would otherwise leave the page nearly empty
     today = dt.datetime.now(ZoneInfo("America/New_York")).date()
     games = []
     for d in range(days):
