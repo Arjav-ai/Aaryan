@@ -20,8 +20,11 @@ def age_hours(d):
 
 
 def check_players(d, min_players, problems):
-    if len(d["players"]) < min_players:
-        problems.append(f"only {len(d['players'])} players")
+    # scale with the number of games: a quiet week (end of season, 2 games) has few players and is not broken data;
+    # at least 3 players per game, up to the usual minimum
+    need = min(min_players, 3 * len(d["games"]))
+    if len(d["players"]) < need:
+        problems.append(f"only {len(d['players'])} players for {len(d['games'])} games (expected at least {need})")
     for p in d["players"]:
         for s, v in p["stats"].items():
             if not all(math.isfinite(x) for x in (v["mu"], v["alpha"], v["avg10"])) or v["mu"] < 0 or not 0 < v["alpha"] <= 1:
