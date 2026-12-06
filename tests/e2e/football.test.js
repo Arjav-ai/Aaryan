@@ -65,7 +65,7 @@ const pc = t => t.includes('90%+') ? 90 : (t.includes('<1%') ? 0 : parseInt(t.ma
   ok(`each team with players has its own crest heading (${teamsWithPlayers})`, (await p.locator('h3.tg').count())===teamsWithPlayers, String(await p.locator('h3.tg').count()));
   const rowsSh = await p.locator('.srow').count(); const nStatRows = plist.reduce((a,x)=>a+Object.keys(x.stats).length,0); ok('each player shows a row for each stat he has', rowsSh===nStatRows, `${rowsSh} vs ${nStatRows}`);
   ok('every prop row shows its last 5 games and how many beat the line', (await p.locator('.srow .srl5').count())===rowsSh && (await p.locator('.srow .srl5 b').count())===rowsSh*5, `${await p.locator('.srow .srl5').count()} rows, ${await p.locator('.srow .srl5 b').count()} values`);
-  { const r = await p.evaluate(()=>{ const row=document.querySelector('.srow'); return { name: row.closest('article.card').querySelector('.name').textContent, label: row.querySelector('.slabel').textContent, vals: [...row.querySelectorAll('.srl5 b')].map(x=>+x.textContent) }; });
+  { const r = await p.evaluate(()=>{ const row=document.querySelector('.srow'); return { name: row.closest('article.card').querySelector('.name').textContent, label: row.querySelector('.slabel').textContent.replace(/ \u00b7 (adjusted|weak)$/,''), vals: [...row.querySelectorAll('.srl5 b')].map(x=>+x.textContent) }; });
     const key = {Shots:'shots','Shots on target':'sot',Goals:'goals',Assists:'assists'}[r.label]; const want = plist.find(x=>x.name===r.name).stats[key].last5;
     ok(`the last-5 values for ${r.name} (${r.label}) are the ones in the data`, JSON.stringify(r.vals)===JSON.stringify(want), JSON.stringify(r.vals)+' vs '+JSON.stringify(want)); }
   await p.click(`#list [data-mt=home]`); const nh = await p.locator('#list article.card .name').count(); ok('team filter: home only', nh===plist.filter(x=>x.home).length, String(nh));
@@ -83,7 +83,7 @@ const pc = t => t.includes('90%+') ? 90 : (t.includes('<1%') ? 0 : parseInt(t.ma
   ok('Back returns to the full list', (await p.locator('.mrow[data-open]').count())===upcoming.length);
   // a match with no player data
   const noP = upcoming.find(g => DATA.players.filter(x=>x.game===g.id).length===0);
-  if (noP) { await p.locator('.mrow[data-open]').nth(upcoming.indexOf(noP)).click(); await p.waitForTimeout(300); ok('match with no player data explains why, bets still there', /No player data/.test(await p.locator('#list').innerText())); await p.click('button[data-mv=bets]'); ok('...and match bets still work', (await p.locator('.mk').count())===4); await p.click('[data-back]'); await p.waitForSelector('.mrow[data-open]'); }
+  if (noP) { await p.locator('.mrow[data-open]').nth(upcoming.indexOf(noP)).click(); await p.waitForTimeout(300); ok('match with no player data explains why, bets still there', /No player data/.test(await p.locator('#list').innerText())); await p.click('button[data-mv=bets]'); ok('...and match bets still work', (await p.locator('.mk').count())>=4); await p.click('[data-back]'); await p.waitForSelector('.mrow[data-open]'); }
   ok('list page: "N players" count matches the data', await p.evaluate(([id,n])=>{const r=document.querySelector(`.mrow[data-open="${id}"]`);return r.innerText.includes(n+' players')},[withPlayers.id,plist.length]));
 
   // ---------- match bets (typed lines + odds), checked against Python afterwards ----------

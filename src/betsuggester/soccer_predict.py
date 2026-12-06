@@ -108,6 +108,11 @@ def main():
         model = fit_calibrated(past, stat, FEATURES, LINES[stat])
         cand = feats[feats.match_id.astype(str).str.startswith("UPC_")]
         cand = regulars(cand, stat).dropna(subset=REQUIRED)
+        if stat == "saves":
+            # one keeper per team: the one who started its most recent match. "Started 10 of last 10" counts starts for any
+            # club, so a keeper just loaned in and the one he replaced can both look like regulars.
+            gk = past[(past.pos_code == 0) & (past.starter == 1)].sort_values("date").groupby("team_id").player_id.last()
+            cand = cand[cand.player_id == cand.team_id.map(gk)]
         cand = cand.assign(mu=model.mean(cand))
         # each candidate's last five results, looked up once (a per-player filter on the whole history was the slow part)
         sub = hist[hist.player_id.isin(set(cand.player_id))].sort_values("date", kind="stable")

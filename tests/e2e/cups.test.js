@@ -14,7 +14,8 @@ const neu = JSON.parse(JSON.stringify(cup)); neu.id = 'NEU1'; neu.neutral = true
   await p.route('**/predictions_soccer.json', r => r.fulfill({ json: D }));
   await p.goto(URL); await p.click('[data-sport=football]'); await p.click('[data-tab=matches]'); await p.waitForSelector('.mrow[data-open]');
   const chips = await p.locator('#lg-chips').innerText();
-  ok('league chips include the cups', /FA Cup/.test(chips) && /Copa del Rey/.test(chips), chips.replace(/\n/g, ' | '));
+  const cupNames = [...new Set(D.games.filter(g => g.cup).map(g => g.league_name))];      // whichever cups play this week
+  ok(`league chips include this week's cups (${cupNames.join(', ')})`, cupNames.length > 0 && cupNames.every(n => chips.includes(n)), chips.replace(/\n/g, ' | '));
   const rrow = p.locator(`.mrow[data-open="${rough.id}"]`);
   ok('a match with a lower-league side is marked rough in the list', /rough/.test(await rrow.innerText()));
   ok('a neutral-ground match says so in the list', /neutral ground/.test(await p.locator('.mrow[data-open="NEU1"]').innerText()));

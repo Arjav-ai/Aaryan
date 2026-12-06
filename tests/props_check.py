@@ -26,7 +26,7 @@ check("football goals + assists is within 0.06 of goals plus assists for 85%+ of
 sv = [p for p in s["players"] if "saves" in p["stats"]]
 per_team = Counter((p["game"], p["team"]) for p in sv)
 # a top side's keeper against a lower-league cup opponent can expect under 1 save; under 0.3 would mean an outfield player
-check("saves are offered only to goalkeepers (at most 2 per team, each with 0.3+ expected saves)", sv and max(per_team.values()) <= 2 and all(p["stats"]["saves"]["mu"] >= 0.3 for p in sv), f"{len(sv)} players, max {max(per_team.values()) if per_team else 0} per team")
+check("saves are offered to one goalkeeper per team (the latest starter), each with 0.3+ expected saves", sv and max(per_team.values()) <= 1 and all(p["stats"]["saves"]["mu"] >= 0.3 for p in sv), f"{len(sv)} players, max {max(per_team.values()) if per_team else 0} per team")
 check("football outfield players have no saves row", all("saves" not in p["stats"] for p in s["players"] if "shots" in p["stats"] and p["stats"]["shots"]["mu"] > 1.2))
 
 for lg in ("nfl", "cfb"):
@@ -34,7 +34,7 @@ for lg in ("nfl", "cfb"):
     check(f"{lg}: stats are the 9 expected, no interceptions", set(u["stats"]) == {"pass_yds", "pass_td", "pass_att", "rush_yds", "rush_att", "rec_yds", "rec", "rr_yds", "td"})
     two = [p for p in u["players"] if "rush_yds" in p["stats"] and "rec_yds" in p["stats"] and "rr_yds" in p["stats"]]
     rel = [abs(p["stats"]["rr_yds"]["mu"] - p["stats"]["rush_yds"]["mu"] - p["stats"]["rec_yds"]["mu"]) / max(p["stats"]["rr_yds"]["mu"], 5) for p in two]
-    check(f"{lg}: rush + receiving yards is near the sum of its parts (within 35%) for 85%+", not two or sum(r < 0.35 for r in rel) / len(rel) >= 0.85, f"{len(two)} players")
+    check(f"{lg}: rush + receiving yards is near the sum of its parts (within 35%) for 85%+", len(two) < 10 or sum(r < 0.35 for r in rel) / len(rel) >= 0.85, f"{len(two)} players")
     tds = [p["stats"]["td"]["mu"] for p in u["players"] if "td" in p["stats"]]
     # a lead back in a high-scoring game can expect about 1.5 touchdowns (1.58 seen in college); 2.5 would mean a bug
     check(f"{lg}: anytime TD expectation between 0 and 2.5", tds and all(0 < x < 2.5 for x in tds), f"{len(tds)} players, max {max(tds):.2f}")

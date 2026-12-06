@@ -53,7 +53,7 @@ const outsOf = (g, home) => [...new Set(DATA.players.filter(p => p.game===g.id &
   ok('both teams under their own logo heading', (await p.locator('h3.tg').count())===2);
   ok('each player has a row for every stat', (await p.locator('.srow').count())===plist.length*NSTATS);
   ok('every prop row shows its last 5 games and how many beat the line', (await p.locator('.srow .srl5 b').count())===plist.length*NSTATS*5 && /\d of 5 (over|under) /.test(await p.locator('.srow .srl5').first().innerText()), (await p.locator('.srow .srl5').first().innerText()).replace(/\n/g,' '));
-  { const r = await p.evaluate(()=>{ const row=document.querySelector('.srow'); return { name: row.closest('article.card').querySelector('.name').textContent, label: row.querySelector('.slabel').textContent, vals: [...row.querySelectorAll('.srl5 b')].map(x=>+x.textContent) }; });
+  { const r = await p.evaluate(()=>{ const row=document.querySelector('.srow'); return { name: row.closest('article.card').querySelector('.name').textContent, label: row.querySelector('.slabel').textContent.replace(/ \u00b7 (adjusted|weak)$/,''), vals: [...row.querySelectorAll('.srl5 b')].map(x=>+x.textContent) }; });
     const key = {Points:'pts',Rebounds:'reb',Assists:'ast',Threes:'fg3'}[r.label]; const want = plist.find(x=>x.name===r.name).stats[key].last5;
     ok(`the last-5 values for ${r.name} (${r.label}) are the ones in the data`, JSON.stringify(r.vals)===JSON.stringify(want), JSON.stringify(r.vals)+' vs '+JSON.stringify(want)); }
   const order = await p.locator('h3.tg').allInnerTexts(); ok('away team group comes first', order[0].startsWith(g.away_name) && order[1].startsWith(g.home_name), order.join(' | '));

@@ -433,19 +433,22 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     if(side==='over')return{win:1-CDF(d,f),push:whole?PMF(d,f):0};
     return{win:whole?CDF(d,f-1):CDF(d,f),push:whole?PMF(d,f):0};
   }
-  function safeLine(d,side,t){
-    var k=0;
-    if(side==='over'){while(1-CDF(d,k+1)>=t)k++;}
-    else{while(CDF(d,k)<t)k++;}
+  /* Both line pickers work on the chance the card shows (propWin: the model plus any recalibration), so a line chosen
+     for "80% chance" or "odds of at least 2.0" really shows that on the card. w(k) = chance at the line k+0.5. */
+  function lineChance(r,side){return function(k){return propWin(r,k+0.5,side).win}}
+  function safeLine(r,side,t){
+    var w=lineChance(r,side), k=0;
+    if(side==='over'){while(k<5000&&w(k+1)>=t)k++;}
+    else{while(k<5000&&w(k)<t)k++;}
     return k+0.5;
   }
   /* With a minimum odds set: the line with the highest chance that still pays at least that
      (a bet pays at least `min` only if its chance is at most 1/min). */
-  function minLine(d,side,cap){
-    var k=0;
-    if(side==='over'){while(1-CDF(d,k)>cap)k++;return{line:k+0.5,ok:true};}
-    if(CDF(d,0)>cap)return{line:0.5,ok:false};
-    while(CDF(d,k+1)<=cap)k++;
+  function minLine(r,side,cap){
+    var w=lineChance(r,side), k=0;
+    if(side==='over'){while(k<5000&&w(k)>cap)k++;return{line:k+0.5,ok:true};}
+    if(w(0)>cap)return{line:0.5,ok:false};
+    while(k<5000&&w(k+1)<=cap)k++;
     return{line:k+0.5,ok:true};
   }
   function qtile(d,q){var k=0;while(CDF(d,k)<q)k++;return k}
@@ -489,8 +492,8 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     if(st.line!=null)line=st.line;
     else if(so.line!=null)line=so.line;                 // the other side already has an offered line: share it
     else if(typ)line=typicalLine(r.mu);
-    else if(minO>1){var ml=minLine(r.d,S.side,1/minO);line=ml.line;unreachable=!ml.ok;}
-    else line=safeLine(r.d,S.side,S.target);
+    else if(minO>1){var ml=minLine(r,S.side,1/minO);line=ml.line;unreachable=!ml.ok;}
+    else line=safeLine(r,S.side,S.target);
     var pr=propWin(r,line,side);
     var odds=(st.odds>1)?st.odds:null, m=money(pr.win,pr.push,odds);
     return{side:side,line:line,unreachable:unreachable,win:m.win,capped:m.capped,push:pr.push,odds:odds,ev:m.ev,be:m.be,userLine:st.line!=null};
@@ -1529,7 +1532,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       keep={key:act.closest('[data-key]').dataset.key,field:act.dataset.field,pos:act.selectionStart};
     }
     var sp=SPORTS[S.sport];
-    var rec=(S.view==='record'), lvw=(S.view==='live'), slv=(S.view==='slip'); slipBar(); plBtn(); if(typeof lPanel==='function')lPanel(); $('#recbtn').setAttribute('aria-pressed',String(rec)); $('#livebtn').setAttribute('aria-pressed',String(lvw)); 
+    var rec=(S.view==='record'), lvw=(S.view==='live'), slv=(S.view==='slip'); slipBar(); plBtn(); if(rFailed())rRender(); if(typeof lPanel==='function')lPanel(); $('#recbtn').setAttribute('aria-pressed',String(rec)); $('#livebtn').setAttribute('aria-pressed',String(lvw)); 
     if(sp.tabs.indexOf(S.tab)<0)S.tab=sp.tabs.indexOf('probable')>=0?'probable':sp.tabs[0];
     $('#sports').innerHTML=Object.keys(SPORTS).map(function(k){return '<button class="sport" data-sport="'+k+'" aria-pressed="'+(k===S.sport)+'">'+SPORTS[k].label+'</button>'}).join('');
     $('#tabs').innerHTML=sp.tabs.map(function(tb){var sel=(tb===S.tab&&!rec&&!lvw&&!slv);return '<button class="tab" role="tab" data-tab="'+tb+'" aria-selected="'+sel+'"><span class="ico">'+ICON[tb]+'</span><span class="lab">'+((sp.names&&sp.names[tb])||DOCKNAME[tb])+'</span>'+(tb==='best'?'<span class="n" id="n-best">0</span>':'')+'</button>'}).join('');
@@ -1885,10 +1888,25 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       var age=dataAgeMin();
       html='<span>Start a refresh now? It takes about 3 minutes and uses a small part of your Claude usage.'+(age!==null&&age<60?' The data is only '+Math.max(age,0)+' minutes old.':'')+'</span><div class="rrow"><button type="button" class="primary" data-r="start">Start refresh</button><button type="button" data-r="cancel">Cancel</button></div>';
     }else if(rmsg){html='<span>'+esc(rmsg.text)+'</span>';kind=rmsg.kind;}
-    else if(wait>0){html='<span>A refresh was started at '+hhmm(rLast())+'. This page updates by itself when it finishes (about 3 minutes). If nothing changes after 7 minutes, reload the page.</span>';kind='good';}
+    else if(wait>0&&!rFailed()){html='<span>A refresh was started at '+hhmm(rLast())+'. The page checks for the new data and reloads by itself when it arrives (about 3 minutes).</span>';kind='good';}
+    else if(rFailed()){html='<span>The refresh started at '+hhmm(rLast())+' did not update the data (it can be stopped by a safety check). Try Refresh now again; if it keeps happening, tell Claude.</span>';kind='bad';}
     p.hidden=!html; p.className='rpanel'+(kind?' '+kind:''); p.innerHTML=html;
     clearTimeout(rtimer); if(wait>0)rtimer=setTimeout(rRender,wait+500);
   }
+  /* after a tap: look for the new data every 30 s; reload when it arrives, say so if it never does */
+  function rFailed(){var t=rLast(),d=cur&&cur.d;if(!t||!d||!d.generated_at)return false;var el=Date.now()-t;return el>8*60e3&&el<60*60e3&&new Date(d.generated_at).getTime()<t-60e3}
+  function rPoll(){
+    var t=rLast(); if(!t||!cur||document.hidden)return; var el=Date.now()-t;
+    if(el>60e3&&el<20*60e3&&!rFailed()){
+      fetch(SPORTS[S.sport].file+'?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(d){
+        if(d&&d.generated_at&&new Date(d.generated_at).getTime()>=t-60e3&&d.generated_at!==cur.d.generated_at&&lget('propfinder-reloaded')!==d.generated_at){
+          lset('propfinder-reloaded',d.generated_at); location.reload();     // the new data is published: load it
+        }
+      }).catch(function(){});
+    }
+    rRender();
+  }
+  setInterval(rPoll,30000);
   function rStart(){
     if(rbusy||rWait()>0||!rmcp)return;
     rbusy=true; rmsg=null; ropen=false; rRender();

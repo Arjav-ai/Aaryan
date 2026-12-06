@@ -33,8 +33,9 @@ const bad = async p => { const t = await p.locator('body').innerText(); return /
     const t = await p.locator('.mrow[data-open]').first().innerText();
     ok(`${label}: a game row shows both teams, win chances and the predicted score`, /Predicted \d+ – \d+/.test(t) && (t.match(/\d+%/g)||[]).length===2, t.replace(/\n/g,' | '));
     ok(`${label}: no NaN/undefined on the games list`, (await bad(p))==='', await bad(p));
-    // open the first game
-    await p.locator('.mrow[data-open]').first().click(); await p.waitForSelector('.srow');
+    // open the first game that has players (late in the season some games have none)
+    const gi = D.games.findIndex(g => D.players.some(x => x.game === g.id));
+    await p.locator('.mrow[data-open]').nth(Math.max(gi, 0)).click(); await p.waitForSelector('.srow');
     const chips = await p.locator('#stat-chips .chip, .chips .chip').allInnerTexts();
     ok(`${label}: stat chips use the football stats`, ['Passing yards','Receiving yards','Rushing yards'].every(s=>chips.some(c=>c.trim()===s)), chips.join(','));
     // independent check of 4 rows
@@ -50,7 +51,7 @@ const bad = async p => { const t = await p.locator('body').innerText(); return /
     ok(`${label}: at least one row with an expectation above 150 was checked`, rows.some(r=>r.mu>150), rows.map(r=>r.mu).join(','));
     // game bets
     await p.click('[data-mv=bets]'); await p.waitForSelector('.mk');
-    const g0 = D.games[0].nba, ml = await p.locator('.mk').first().locator('.opct').allInnerTexts();
+    const g0 = D.games[Math.max(gi, 0)].nba, ml = await p.locator('.mk').first().locator('.opct').allInnerTexts();
     const expHome = Phi(g0.mu_margin / g0.sd_margin);
     const shownHome = parseFloat(ml[1])/100;
     ok(`${label}: moneyline chance matches the score model (${(expHome*100).toFixed(0)}% home)`, Math.abs(shownHome-expHome) < 0.03, ml.join(','));

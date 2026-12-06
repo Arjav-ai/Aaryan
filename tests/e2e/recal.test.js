@@ -42,7 +42,8 @@ const cardOf = (p, name, label) => p.locator('article.card[data-key]', { hasText
   }
   ok(`the shown chance equals an independent calculation with the shift (${checked} cards, points shifted by -0.5)`, good && checked > 5, det.join(' ; '));
   const ptsNow = now_.find(r => /^Points/.test(r.meta)), ptsBase = base.find(r => r.name === (ptsNow||{}).name && r.meta === ptsNow.meta);
-  ok('a points prop is now lower than without the file', ptsNow && ptsBase && parseInt(ptsNow.pct) < parseInt(ptsBase.pct), `${ptsBase && ptsBase.pct} -> ${ptsNow && ptsNow.pct}`);
+  // the starting line is picked on the chance the card shows (with the shift), so every card still meets the 80% target
+  ok('with the shift on, every starting line still shows at least 80%', now_.length > 5 && now_.every(r => parseInt(r.pct) >= 80), now_.filter(r => parseInt(r.pct) < 80).map(r => r.name + ' ' + r.pct).join(', '));
   const rebNow = now_.find(r => /^Rebounds/.test(r.meta)), rebBase = base.find(r => r.name === (rebNow||{}).name && r.meta === rebNow.meta);
   ok('a "weak" stat keeps its chance but gets a warning badge', rebNow && rebNow.pct === rebBase.pct && /No better than the average/.test(rebNow.badges), `${rebBase && rebBase.pct} / ${rebNow && rebNow.badges}`);
   ok('an "adjusted" stat is labelled', now_.filter(r => /^Points/.test(r.meta)).every(r => /Adjusted using past results/.test(r.badges)));

@@ -6,7 +6,10 @@ const launch = chromium.launch.bind(chromium);
 chromium.launch = async (o) => {
   const b = await launch(o); const nc = b.newContext.bind(b);
   b.newContext = async (opts = {}) => {
-    const { firstVisit, ...rest } = opts; const c = await nc(rest);
+    const { firstVisit, realCalibration, ...rest } = opts; const c = await nc(rest);
+    // tests check the page's maths against the raw model; the live recalibration file would shift it (tests/e2e/recal.test.js
+    // covers that). A page-level route in a test still wins over this one.
+    if (!realCalibration) await c.route('**/calibration.json*', r => r.fulfill({ json: { sports: {} } }));   // an empty file, not a 404: some tests count console errors
     if (!firstVisit) await c.addInitScript(() => { try { localStorage.setItem('propfinder-intro-seen', '1'); localStorage.setItem('propfinder-filters-open', '1'); if (!localStorage.getItem('propfinder-v1')) localStorage.setItem('propfinder-v1', JSON.stringify({ tab: 'probable' })); } catch (e) {} });
     return c;
   };
