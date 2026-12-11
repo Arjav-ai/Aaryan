@@ -7,7 +7,7 @@ const R = []; const ok = (n, c, x='') => R.push([c?'PASS':'FAIL', n, x]);
 const D = JSON.parse(fs.readFileSync('/home/user/aaryan/data/predictions.json','utf8')); const now = Date.now();
 D.games.forEach((g,i)=>{ g.start = new Date(now + 86400e3 + i*600e3).toISOString(); g.date = g.start.slice(0,10); }); D.generated_at = new Date(now-60e3).toISOString();
 D.players.forEach(p => Object.values(p.stats).forEach(s => delete s.form));
-const P0 = D.players.find(p => p.stats.pts); const P0_NAME = P0.name; P0.stats.pts.form = [8, 'played more minutes than usual last game'];
+const P0 = D.players.find(p => p.stats.pts); const P0_NAME = P0.name; D.players.filter(p => p.name === P0_NAME && p.stats.pts).forEach(p => { p.stats.pts.form = [8, 'played more minutes than usual last game']; });
 D.selfcorrect = { pts: { w_min: 0.15, w_rate: 0.025, gain: 0.008, n: 8000, on: true }, blk: { w_min: 0, w_rate: 0, gain: -0.001, n: 8000, on: false } };
 (async () => {
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); const errs = [];

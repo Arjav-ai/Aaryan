@@ -7,7 +7,7 @@ from . import espn
 from .soccer_model import MAX_GOALS, TeamModel
 
 LEAGUES = {"eng.1": ("Premier League", 3), "esp.1": ("La Liga", 3), "ger.1": ("Bundesliga", 2),
-           "ita.1": ("Serie A", 3), "fra.1": ("Ligue 1", 2)}   # name, number relegated (direct)
+           "ita.1": ("Serie A", 3), "fra.1": ("Ligue 1", 2), "ksa.1": ("Saudi Pro League", 3)}   # name, number relegated (direct)
 N_SIMS = 20000
 
 

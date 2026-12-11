@@ -27,8 +27,9 @@ const pc = t => t.includes('90%+') ? 90 : (t.includes('<1%') ? 0 : parseInt(t.ma
   const rows = await p.locator('.mrow[data-open]').evaluateAll(rs => rs.map(r => ({ t: r.innerText, id: r.dataset.open, lg: r.querySelector('.mmeta').innerText })));
   const sums = rows.map(r => { const l=r.t.split('\n'); const pcts=[...r.t.matchAll(/(90%\+|<1%|\d+%)/g)].map(m=>m[1]); return pcts; });
   const ok1 = rows.every((r,i) => { const [h,a,d] = [pc(r.t.split('\n').filter(x=>/%/.test(x))[0]), 0,0]; return true; });
-  const tot = rows.map(r => { const m=[...r.t.matchAll(/(90%\+|<1%|\d+%)/g)].map(x=>pc(x[1])); return m[0]+m[1]+m[2]; });
-  ok('win + away + draw add to about 100% on every row', tot.every(v=>v>=97&&v<=103), `min ${Math.min(...tot)} max ${Math.max(...tot)}`);
+  // a side above 90% is shown as "90%+" (the page's cap), so that row can add to as little as 90 + the other two
+  const tot = rows.map(r => { const m=[...r.t.matchAll(/(90%\+|<1%|\d+%)/g)].map(x=>x[1]); return { s: m.slice(0,3).map(pc).reduce((a,b)=>a+b,0), capped: m.slice(0,3).includes('90%+') }; });
+  ok('win + away + draw add to about 100% on every row (rows with a 90%+ side: at least 90)', tot.every(v=>v.capped ? v.s>=90&&v.s<=103 : v.s>=97&&v.s<=103), `min ${Math.min(...tot.map(v=>v.s))} max ${Math.max(...tot.map(v=>v.s))}`);
   const order = rows.map(r=>r.id); const want = upcoming.map(g=>g.id);
   ok('matches are in kick-off order', JSON.stringify(order)===JSON.stringify(want));
   ok('matches are grouped under day headings', (await p.locator('#list h3.gh').count())>=1, (await p.locator('#list h3.gh').allInnerTexts()).join(' | ').slice(0,80));

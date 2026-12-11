@@ -246,3 +246,8 @@ Every prop row has three boxes: Line offered, Over odds, Under odds. Type what t
 - **Starting lines use the adjusted chance:** with recalibration active (NBA points and assists shifted slightly), "Minimum odds" and "Starting line" picked lines from the unshifted numbers, so a few cards were just under the minimum. Both now use the chance the card shows.
 - **Goalkeeper saves:** only the keeper who started the team's latest match ("started 10 of last 10" counts any club, so loaned keepers looked like regulars: Celta Vigo had three).
 - Tests: the shared setup serves an empty calibration file (the live one shifts the numbers the maths checks compare against; `recal.test.js` covers the shift); several checks made independent of this week's fixtures.
+
+## Saudi Pro League and King's Cup (11 Dec 2026)
+
+- Added `ksa.1` (Saudi Pro League) and `ksa.kings.cup` (King's Cup) to `soccer_ingest.LEAGUES` (matches, player box scores, props), the King's Cup to the model's domestic cups (90-minute scores, pooled lower-league side: ESPN has no Saudi second division), and the league to the outright simulation (18 teams, 3 relegated).
+- Tested on 353 unseen Saudi league matches (walk-forward from Dec 2025): win/draw/loss log-loss 0.913 against 1.069 for league averages, result picked 56%, chances matched what happened (over 2.5: said 58%, happened 56%). Saudi clubs never meet the European ones in this data, so they form their own rating group.
