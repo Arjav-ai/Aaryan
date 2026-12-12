@@ -57,25 +57,27 @@ const pc = t => t.includes('90%+') ? 90 : (t.includes('<1%') ? 0 : parseInt(t.ma
   const idx = upcoming.indexOf(withPlayers);
   await p.locator('.mrow[data-open]').nth(idx).click(); await p.waitForSelector('.srow');
   ok('tapping a match opens its page (back button, crests, two views)', await p.locator('[data-back]').isVisible() && (await p.locator('.dhead img.crest, .dhead .crest').count())===2 && (await p.locator('button[data-mv]').count())===2);
-  ok('match page: list filters are gone, stat chips are inside the page', !(await p.locator('.controls').isVisible()) && (await p.locator('#list [data-stat]').count())===DATA.stats.length+1);
+  ok('match page: list filters are gone; market tabs and a player search are inside the page', !(await p.locator('.controls').isVisible()) && (await p.locator('.mtab').count())>=2 && (await p.locator('#mq').count())===1);
   const plist = DATA.players.filter(x=>x.game===withPlayers.id);
-  const cardsN = await p.locator('#list article.card .name').count() - 1;  // first .card is the match header (no .name)
-  const names = await p.locator('#list article.card .name').allInnerTexts();
+  await p.click('[data-pmk=all]'); await p.waitForTimeout(300);
+  const uniq = async () => [...new Set(await p.locator('.prow:not([hidden]) .pwn .name').allInnerTexts())];
+  const names = await uniq();
   ok(`shows every player for this match (${plist.length})`, names.length===plist.length, `${names.length}`);
-  const teamsWithPlayers = new Set(plist.map(x=>x.team)).size;
-  ok(`each team with players has its own crest heading (${teamsWithPlayers})`, (await p.locator('h3.tg').count())===teamsWithPlayers, String(await p.locator('h3.tg').count()));
-  const rowsSh = await p.locator('.srow').count(); const nStatRows = plist.reduce((a,x)=>a+Object.keys(x.stats).length,0); ok('each player shows a row for each stat he has', rowsSh===nStatRows, `${rowsSh} vs ${nStatRows}`);
-  ok('every prop row shows its last 5 games and how many beat the line', (await p.locator('.srow .srl5').count())===rowsSh && (await p.locator('.srow .srl5 b').count())===rowsSh*5, `${await p.locator('.srow .srl5').count()} rows, ${await p.locator('.srow .srl5 b').count()} values`);
-  { const r = await p.evaluate(()=>{ const row=document.querySelector('.srow'); return { name: row.closest('article.card').querySelector('.name').textContent, label: row.querySelector('.slabel').textContent.replace(/ \u00b7 (adjusted|weak)$/,''), vals: [...row.querySelectorAll('.srl5 b')].map(x=>+x.textContent) }; });
-    const key = {Shots:'shots','Shots on target':'sot',Goals:'goals',Assists:'assists'}[r.label]; const want = plist.find(x=>x.name===r.name).stats[key].last5;
+  const rowsSh = await p.locator('.prow').count(); const nStatRows = plist.reduce((a,x)=>a+Object.keys(x.stats).length,0); ok('each player has a row in every market he has', rowsSh===nStatRows, `${rowsSh} vs ${nStatRows}`);
+  ok('every prop row shows its last 5 games and how many beat the line', (await p.locator('.prow .srl5').count())===rowsSh && (await p.locator('.prow .srl5 b').count())===rowsSh*5, `${await p.locator('.prow .srl5').count()} rows, ${await p.locator('.prow .srl5 b').count()} values`);
+  { const r = await p.evaluate(()=>{ const row=document.querySelector('.prow'); return { name: row.querySelector('.pwn .name').textContent, label: row.querySelector('.slabel').textContent.replace(/ · (adjusted|weak)$/,''), vals: [...row.querySelectorAll('.srl5 b')].map(x=>+x.textContent) }; });
+    const key = Object.keys(DATA.labels).find(k=>DATA.labels[k]===r.label); const want = plist.find(x=>x.name===r.name).stats[key].last5;
     ok(`the last-5 values for ${r.name} (${r.label}) are the ones in the data`, JSON.stringify(r.vals)===JSON.stringify(want), JSON.stringify(r.vals)+' vs '+JSON.stringify(want)); }
-  await p.click(`#list [data-mt=home]`); const nh = await p.locator('#list article.card .name').count(); ok('team filter: home only', nh===plist.filter(x=>x.home).length, String(nh));
-  await p.click(`#list [data-mt=away]`); const na = await p.locator('#list article.card .name').count(); ok('team filter: away only', na===plist.filter(x=>!x.home).length, String(na));
+  await p.click(`#list [data-mt=home]`); const nh = (await uniq()).length; ok('team filter: home only', nh===plist.filter(x=>x.home).length, String(nh));
+  await p.click(`#list [data-mt=away]`); const na = (await uniq()).length; ok('team filter: away only', na===plist.filter(x=>!x.home).length, String(na));
   await p.click(`#list [data-mt=all]`);
-  await p.click('#list [data-stat=shots]'); ok('stat filter inside the match: Shots only', (await p.locator('.srow').count())===plist.filter(x=>x.stats.shots).length && (await p.locator('.slabel').allInnerTexts()).every(t=>/shots$/i.test(t)||/^SHOTS$/i.test(t)), String(await p.locator('.srow').count()));
-  await p.click('#list [data-stat=all]');
+  await p.click('[data-pmk=shots]'); ok('Shots tab: one row per player with shots', (await p.locator('.prow').count())===plist.filter(x=>x.stats.shots).length && (await p.locator('.prow .slabel').allInnerTexts()).every(t=>/^shots/i.test(t)), String(await p.locator('.prow').count()));
+  await p.click('[data-pmk=all]');
+  const part = plist[0].name.split(' ').pop().slice(0,4); await p.fill('#mq', part); await p.waitForTimeout(200);
+  ok(`player search inside the match ("${part}")`, (await uniq()).every(n=>n.toLowerCase().includes(part.toLowerCase())) && (await uniq()).includes(plist[0].name));
+  await p.fill('#mq', ''); await p.waitForTimeout(200);
   // type a line + odds on a player inside the match
-  const srow = p.locator('.srow').first(); await srow.locator('[data-field=line]').fill('1.5'); await srow.locator('[data-field=odds]').fill('2.4'); await p.waitForTimeout(200);
+  const srow = p.locator('.prow').first(); await srow.locator('[data-field=line]').fill('1.5'); await srow.locator('[data-field=odds]').fill('2.4'); await p.waitForTimeout(200);
   ok('props inside a match show an edge when odds are typed', /edge/.test(await srow.locator('.sres').innerText()), (await srow.locator('.sres').innerText()).replace(/\n/g,' '));
   await p.waitForTimeout(900);
   await p.click('button[data-mv=bets]'); await p.waitForSelector('.mk');

@@ -48,27 +48,43 @@ const outsOf = (g, home) => [...new Set(DATA.players.filter(p => p.game===g.id &
   ok('says "at" between the teams, away first', /at/.test(await p.locator('.dvs').innerText()) && (await p.locator('.dteam span').allInnerTexts()).join('|')===[g.away_name,g.home_name].join('|'));
   ok('list filters are hidden inside the game page', !(await p.locator('.controls').isVisible()));
   const plist = DATA.players.filter(x=>x.game===g.id);
-  const names = await p.locator('#list article.card .name').allInnerTexts();
+  // props are grouped by market: tabs (All markets + one per stat), each market lists every player who has that stat
+  const mtabsT = await p.locator('.mtab').allInnerTexts();
+  ok('market tabs: All markets plus one per stat', mtabsT.length===NSTATS+1 && /All markets/.test(mtabsT[0]), mtabsT.join(' | ').replace(/\n/g,' '));
+  ok('opens on the first market (Points) only', (await p.locator('.mkt').count())===1 && (await p.locator('.mkt').getAttribute('data-mkt'))==='pts');
+  await p.click('[data-pmk=all]'); await p.waitForTimeout(300);
+  const uniq = async () => [...new Set(await p.locator('.prow:not([hidden]) .pwn .name').allInnerTexts())];
+  const names = await uniq();
   ok(`shows every player for the game (${plist.length})`, names.length===plist.length, String(names.length));
-  ok('both teams under their own logo heading', (await p.locator('h3.tg').count())===2);
-  ok('each player has a row for every stat', (await p.locator('.srow').count())===plist.length*NSTATS);
-  ok('every prop row shows its last 5 games and how many beat the line', (await p.locator('.srow .srl5 b').count())===plist.length*NSTATS*5 && /\d of 5 (over|under) /.test(await p.locator('.srow .srl5').first().innerText()), (await p.locator('.srow .srl5').first().innerText()).replace(/\n/g,' '));
-  { const r = await p.evaluate(()=>{ const row=document.querySelector('.srow'); return { name: row.closest('article.card').querySelector('.name').textContent, label: row.querySelector('.slabel').textContent.replace(/ \u00b7 (adjusted|weak)$/,''), vals: [...row.querySelectorAll('.srl5 b')].map(x=>+x.textContent) }; });
+  let perMkt = true, det = [];
+  for (const st of DATA.stats) { const want = plist.filter(x=>x.stats[st]).length, got = await p.locator(`.mkt[data-mkt="${st}"] .prow`).count(); if (want!==got) { perMkt=false; det.push(`${st} ${got}/${want}`); } }
+  ok('each market lists every player who has that stat', perMkt, det.join(', '));
+  const total = plist.reduce((a,x)=>a+DATA.stats.filter(st=>x.stats[st]).length,0);
+  ok('every prop row shows its last 5 games and how many beat the line', (await p.locator('.prow .srl5 b').count())===total*5 && /\d of 5 (over|under) /.test(await p.locator('.prow .srl5').first().innerText()), (await p.locator('.prow .srl5').first().innerText()).replace(/\n/g,' '));
+  { const r = await p.evaluate(()=>{ const row=document.querySelector('.prow'); return { name: row.querySelector('.pwn .name').textContent, label: row.querySelector('.slabel').textContent.replace(/ · (adjusted|weak)$/,''), vals: [...row.querySelectorAll('.srl5 b')].map(x=>+x.textContent) }; });
     const key = {Points:'pts',Rebounds:'reb',Assists:'ast',Threes:'fg3'}[r.label]; const want = plist.find(x=>x.name===r.name).stats[key].last5;
     ok(`the last-5 values for ${r.name} (${r.label}) are the ones in the data`, JSON.stringify(r.vals)===JSON.stringify(want), JSON.stringify(r.vals)+' vs '+JSON.stringify(want)); }
-  const order = await p.locator('h3.tg').allInnerTexts(); ok('away team group comes first', order[0].startsWith(g.away_name) && order[1].startsWith(g.home_name), order.join(' | '));
-  const minsAway = await p.evaluate(()=>{ const hs=[...document.querySelectorAll('#list > *')]; const out=[]; let cur=null; for (const el of hs){ if (el.matches('h3.tg')) { cur=[]; out.push(cur);} else if (cur && el.matches('article.card')) { const m=/about (\d+) min/.exec(el.querySelector('.meta').innerText); cur.push(m?+m[1]:0);} } return out; });
-  ok('players are ordered by minutes within each team', minsAway.every(a=>a.every((v,i)=>i===0||a[i-1]>=v)), JSON.stringify(minsAway.map(a=>a.slice(0,4))));
+  const sorted = await p.evaluate(()=>[...document.querySelectorAll('.mkt')].every(m=>{const v=[...m.querySelectorAll('.prow .spred b')].map(x=>+x.textContent);return v.every((x,i)=>i===0||v[i-1]>=x)}));
+  ok('players in each market are sorted by expected value, highest first', sorted);
   const o1 = outsOf(g,false), o2 = outsOf(g,true);
   const notices = await p.locator('.notice').allInnerTexts();
   ok('ruled-out players are shown for each team that has some', (o1.length?notices.some(t=>t.includes('Ruled out for '+g.away_name) && o1.every(n=>t.includes(n))):true) && (o2.length?notices.some(t=>t.includes('Ruled out for '+g.home_name) && o2.every(n=>t.includes(n))):true), notices.map(t=>t.slice(0,60)).join(' || '));
-  await p.click('#list [data-mt=home]'); ok('team filter: home only', (await p.locator('#list article.card .name').count())===plist.filter(x=>x.home).length);
-  await p.click('#list [data-mt=away]'); ok('team filter: away only', (await p.locator('#list article.card .name').count())===plist.filter(x=>!x.home).length);
+  await p.click('#list [data-mt=home]'); ok('team filter: home only', (await uniq()).length===plist.filter(x=>x.home).length);
+  await p.click('#list [data-mt=away]'); ok('team filter: away only', (await uniq()).length===plist.filter(x=>!x.home).length);
   await p.click('#list [data-mt=all]');
-  await p.click('#list [data-stat=pts]'); ok('stat filter inside the game: Points only', (await p.locator('.srow').count())===plist.length && (await p.locator('.slabel').allInnerTexts()).every(t=>/^points$/i.test(t)));
-  await p.click('#list [data-stat=all]');
-  const sr = p.locator('.srow').first(); await sr.locator('[data-field=line]').fill('20.5'); await sr.locator('[data-field=odds]').fill('2.1'); await p.waitForTimeout(250);
-  const first = await p.locator('#list article.card .name').first().innerText();
+  await p.click('[data-pmk=pts]'); ok('Points tab: one row per player with points, all Points', (await p.locator('.prow').count())===plist.filter(x=>x.stats.pts).length && (await p.locator('.prow .slabel').allInnerTexts()).every(t=>/^points/i.test(t)));
+  // player search inside the game
+  await p.click('[data-pmk=all]'); await p.waitForTimeout(200);
+  const who = plist[0].name, part = who.split(' ').pop().slice(0,4);
+  await p.fill('#mq', part); await p.waitForTimeout(200);
+  const vis = await uniq(), mine = DATA.stats.filter(st=>plist[0].stats[st]).length;
+  ok(`search "${part}" keeps only matching players (${who} in all ${mine} markets)`, vis.includes(who) && vis.every(n=>n.toLowerCase().includes(part.toLowerCase())) && (await p.locator('.prow:not([hidden])').count())>=mine && /found/.test(await p.locator('#mcount').innerText()), vis.join(', '));
+  await p.fill('#mq', 'zzzzq'); await p.waitForTimeout(200);
+  ok('a search with no match says so', !(await p.locator('#mnone').isHidden()) && (await p.locator('.prow:not([hidden])').count())===0);
+  await p.fill('#mq', ''); await p.waitForTimeout(200);
+  ok('clearing the search shows everyone again', (await uniq()).length===plist.length);
+  const sr = p.locator('.prow').first(); await sr.locator('[data-field=line]').fill('20.5'); await sr.locator('[data-field=odds]').fill('2.1'); await p.waitForTimeout(250);
+  const first = await p.locator('.prow .pwn .name').first().innerText();
   ok('typing a line and odds shows an edge', /edge/.test(await sr.locator('.sres').innerText()), (await sr.locator('.sres').innerText()).replace(/\n/g,' '));
   await p.waitForTimeout(900); ok('no NaN in the game page', (await bad(p))==='');
   // ---- game bets (moneyline / spread / total points) ----

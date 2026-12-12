@@ -36,10 +36,11 @@ const bad = async p => { const t = await p.locator('body').innerText(); return /
     // open the first game that has players (late in the season some games have none)
     const gi = D.games.findIndex(g => D.players.some(x => x.game === g.id));
     await p.locator('.mrow[data-open]').nth(Math.max(gi, 0)).click(); await p.waitForSelector('.srow');
+    await p.click('[data-pmk=all]'); await p.waitForTimeout(200);   // every market, one after another
     const chips = await p.locator('#stat-chips .chip, .chips .chip').allInnerTexts();
     ok(`${label}: stat chips use the football stats`, ['Passing yards','Receiving yards','Rushing yards'].every(s=>chips.some(c=>c.trim()===s)), chips.join(','));
     // independent check of 4 rows
-    const rows = await p.evaluate(() => [...document.querySelectorAll('.srow')].filter((r,i)=>i<4||parseFloat(r.querySelector('.spred b').innerText)>150).slice(0,8).map(r => ({ unit: r.querySelector('.slabel').innerText, mu: parseFloat(r.querySelector('.spred b').innerText), line: parseFloat(r.querySelector('[data-field=line]').value), res: r.querySelector('.sres').innerText, name: r.closest('article').querySelector('.name').innerText })));
+    const rows = await p.evaluate(() => [...document.querySelectorAll('.srow')].filter((r,i)=>i<4||parseFloat(r.querySelector('.spred b').innerText)>150).slice(0,8).map(r => ({ unit: r.querySelector('.slabel').innerText.replace(/ \u00b7 (adjusted|weak)$/i,''), mu: parseFloat(r.querySelector('.spred b').innerText), line: parseFloat(r.querySelector('[data-field=line]').value), res: r.querySelector('.sres').innerText, name: (r.querySelector('.pwn .name')||r.closest('article').querySelector('.name')).innerText })));
     let allok = true, detail = [];
     for (const r of rows) {
       const m = /(\d+)%(\+)? over/.exec(r.res); const pl = D.players.find(x=>x.name===r.name); const stat = Object.keys(D.labels).find(k=>D.labels[k].toUpperCase()===r.unit.toUpperCase());
@@ -72,8 +73,8 @@ const bad = async p => { const t = await p.locator('body').innerText(); return /
     nfl: [{ key, home:g.home, away:g.away, home_pts:24, away_pts:17, players:{ [pl.name]: [0,0,0,88,6] } }] };
   p = await open(b, { results });
   await p.click('[data-sport=nfl]'); await p.waitForSelector('.mrow[data-open]'); await p.locator('.mrow[data-open]').first().click(); await p.waitForSelector('.srow');
-  await p.locator('[data-stat=rec_yds]:visible').first().click(); await p.waitForTimeout(200);
-  const card = p.locator('article.card', { hasText: pl.name }).first(); const rr = card.locator('.srow').first();
+  await p.locator('[data-pmk=rec_yds]').first().click(); await p.waitForTimeout(200);
+  const card = p.locator('.prow', { hasText: pl.name }).first(); const rr = card;
   await rr.locator('[data-field=line]').fill('50.5'); await rr.locator('[data-field=odds]').fill('1.9'); await p.waitForTimeout(300);
   await card.locator('.trk').first().click().catch(()=>{}); await p.waitForTimeout(300);
   await p.click('#recbtn'); await p.waitForTimeout(500);

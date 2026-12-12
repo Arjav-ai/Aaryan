@@ -28,11 +28,11 @@ const calls = p => p.evaluate(()=>window.__calls);
   const c = await calls(p);
   ok('Start calls the connector exactly once (even on a double-tap)', c.length===1, String(c.length));
   ok('...with the right connector, tool and schedule id', c[0][0]==='Claude Code Remote' && c[0][1]==='fire_trigger' && c[0][2].trigger_id==='trig_0167Fv1vujkW4gn7qbYy18dQ', JSON.stringify(c[0]));
-  ok('after success the button shows Refresh started and is disabled', (await p.locator('#rbtn').innerText())==='Refresh started' && await p.locator('#rbtn').isDisabled());
-  ok('success message says it reloads by itself', /reloads by itself/.test(await p.locator('#rpanel').innerText()) && /good/.test(await p.locator('#rpanel').getAttribute('class')), await p.locator('#rpanel').innerText());
+  ok('after success the button shows a spinner and Refreshing, and is disabled', /Refreshing/.test(await p.locator('#rbtn').innerText()) && (await p.locator('#rbtn .rring').count())===1 && await p.locator('#rbtn').isDisabled());
+  ok('progress board shows the stages and says it reloads by itself', /Refreshing/.test(await p.locator('#rpanel').innerText()) && (await p.locator('#rpanel .rsteps li').count())===5 && /reloads itself/.test(await p.locator('#rpanel').innerText()) && /run/.test(await p.locator('#rpanel').getAttribute('class')), await p.locator('#rpanel').innerText());
   await p.screenshot({path:process.argv[2]+'/rf_ok.png'});
   await p.reload(); await p.waitForSelector('#list article.card'); await p.waitForTimeout(300);
-  ok('after a reload it still remembers (no second run possible)', await p.locator('#rbtn').isDisabled() && (await calls(p)).length===0 && /was started at/.test(await p.locator('#rpanel').innerText()));
+  ok('after a reload it still remembers (no second run possible)', await p.locator('#rbtn').isDisabled() && (await calls(p)).length===0 && /Started \d/.test(await p.locator('#rpanel').innerText()));
   await p.click('#rbtn',{force:true}).catch(()=>{}); ok('tapping the disabled button does nothing', (await calls(p)).length===0);
   p = await page(b,{store:Date.now()-6*60000}); ok('enabled again after 5 minutes', !(await p.locator('#rbtn').isDisabled()) && (await p.locator('#rbtn').innerText())==='Refresh now');
   // 3. fresh data hint

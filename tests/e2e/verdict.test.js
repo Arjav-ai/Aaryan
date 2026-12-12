@@ -21,7 +21,7 @@ const upcoming = DATA => DATA.games.filter(g => Date.parse(g.start) > Date.now()
   const g = upcoming(NBA).find(x => NBA.players.filter(y=>y.game===x.id).length>10);
   const gi = upcoming(NBA).indexOf(g); await p.locator('.mrow[data-open]').nth(gi).click(); await p.waitForSelector('.srow');
   const plist = NBA.players.filter(x=>x.game===g.id);
-  const info = async i => p.evaluate(i => { const row=[...document.querySelectorAll('.srow')][i]; return { name: row.closest('article.card').querySelector('.name').textContent, label: row.querySelector('.slabel').textContent.replace(/ \u00b7 (adjusted|weak)$/,'') }; }, i);
+  const info = async i => p.evaluate(i => { const row=[...document.querySelectorAll('.srow')][i]; return { name: (row.querySelector('.pwn .name')||row.closest('article.card').querySelector('.name')).textContent, label: row.querySelector('.slabel').textContent.replace(/ \u00b7 (adjusted|weak)$/,'') }; }, i);
   const KEY = Object.fromEntries(Object.entries(NBA.labels).map(([k,v])=>[v,k]));
   const stat = async i => { const r = await info(i); const pl = plist.find(x=>x.name===r.name); return { ...r, s: pl.stats[KEY[r.label]] }; };
 

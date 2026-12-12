@@ -46,6 +46,7 @@ step "Recent results (for settling tracked bets)"; $PY -m betsuggester.results |
 step "Free bookmaker prices (DraftKings via ESPN)"; $PY -m betsuggester.odds || echo "odds failed (harmless: prices just are not shown)"
 step "Prediction log + live scorecard"; $PY -m betsuggester.predlog && $PY -m betsuggester.scorecard || echo "scorecard failed (harmless: the Model record screen keeps its last numbers)"
 step "Live scores (a few seconds)"; $PY -m betsuggester.live || echo "live scores failed (harmless)"
+step "Player photos (new players only)"; $PY -m betsuggester.photos || echo "photo download failed (harmless: the page shows team crests)"
 step "Club crests (new clubs only)"; $PY -m betsuggester.crests || echo "crest download failed (harmless: the page shows initials badges)"
 step "Safety checks";            $PY -m betsuggester.check_outputs; chk=$?
 step "Save database";            $PY -m betsuggester.dbtools dump || echo "could not save the database copy (harmless)"

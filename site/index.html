@@ -1,4 +1,5 @@
 <title>PropFinder</title>
+<meta name="claude:search" content="PropFinder by Clarith AI Labs: a sports betting helper for NBA, NFL, college football, tennis and football. Browse matches and player props with model chances, fair odds and edges, type your bookmaker's line and odds for a verdict, and track bets and weekly profit. Indigo sportsbook-style app with match tiles, win-chance bars and a market board.">
 <link rel="artifact-thumbnail" href="brand/thumb.png">
 <link rel="apple-touch-icon" href="brand/logo-180.png">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -310,6 +311,181 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
 #list .seg{margin-bottom:2px}
 @media (max-width:370px){.srow{grid-template-columns:minmax(0,1fr) 58px 58px 58px}.tab,.dockbtn{font-size:10.5px}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+/* ===== v3 (12 Dec 2026): PropFinder by Clarith AI Labs
+   VOICE  everyday sports tool, energetic but exact
+   IDEA   a sportsbook terminal in the brand's indigo: a stadium-board header, clean match tiles, odds that act like controls
+   PICTURE the win-chance bars on every match and the market board inside a match
+   COLOUR indigo #3b2bb5 field, ink #111118, winning green #10a35a, loss red; near-white ground with an indigo tint; night is deep indigo-black
+   TYPE   Space Grotesk display + Inter text (kept)
+   LAYOUT phone: indigo header band, list beneath, bottom dock. Desktop: left rail nav, 1160px content, matches and props in two columns ===== */
+:root{--brand:#3b2bb5;--brand-2:#2a1f8f;--brand-ink:#ffffff;--win:#10a35a;
+  --bg:#f6f5fb;--surface:#ffffff;--ink:#111118;--muted:#565a6e;--line:#e3e1f0;--seg:#ecebf6;
+  --accent:#3b2bb5;--accent-soft:#ecebfb;--on-accent:#ffffff;--good:#0b8a4b;--good-soft:#e0f5ea;
+  --shadow:0 1px 2px rgba(30,20,90,.06),0 10px 24px -14px rgba(30,20,90,.28);--ease:cubic-bezier(.2,.75,.2,1)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--brand:#4a3ad0;--brand-2:#1b1450;--bg:#0c0a1a;--surface:#15122b;--ink:#eeedf8;--muted:#a3a0bf;--line:#2a2650;--seg:#1d1938;--accent:#a99bff;--accent-soft:#251f52;--on-accent:#0c0a1a;--good:#3ed688;--good-soft:#123222;--shadow:0 1px 2px rgba(0,0,0,.4),0 12px 26px -14px rgba(0,0,0,.7)}}
+:root[data-theme="dark"]{--brand:#4a3ad0;--brand-2:#1b1450;--bg:#0c0a1a;--surface:#15122b;--ink:#eeedf8;--muted:#a3a0bf;--line:#2a2650;--seg:#1d1938;--accent:#a99bff;--accent-soft:#251f52;--on-accent:#0c0a1a;--good:#3ed688;--good-soft:#123222;--shadow:0 1px 2px rgba(0,0,0,.4),0 12px 26px -14px rgba(0,0,0,.7)}
+body{background:var(--bg);margin:0}
+body::before{background:var(--brand)}
+/* header: a stadium-board band of indigo running to both screen edges */
+.top{position:relative;top:auto;margin:calc(-1*var(--chrome)) calc(-1*max(16px,env(safe-area-inset-left,0px))) 14px;padding:calc(var(--chrome) + 16px) max(16px,env(safe-area-inset-left,0px)) 16px;
+  background:radial-gradient(120% 140% at 100% 0%,rgba(16,163,90,.22),transparent 55%),linear-gradient(160deg,var(--brand) 0%,var(--brand-2) 100%);color:var(--brand-ink);border-radius:0 0 22px 22px;overflow:hidden}
+.top::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgba(255,255,255,.05) 0 2px,transparent 2px 26px);pointer-events:none}
+.top>*{position:relative;z-index:1}
+.top h1{color:#fff;letter-spacing:-.02em}
+.top .hmark{box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+.top .rbtn{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.22);color:#fff;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:background .2s,transform .15s var(--ease)}
+.top .rbtn:hover{background:rgba(255,255,255,.2)}
+.top .rbtn[aria-pressed="true"]{background:#fff;color:var(--brand-2);border-color:#fff}
+.top .plbtn.good{background:#d9f7e7;color:#065f35;border-color:#d9f7e7}
+.top .plbtn.bad{background:#ffe1e1;color:#9b1c1c;border-color:#ffe1e1}
+.top .sports{background:rgba(0,0,0,.18);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.top .sport{color:rgba(255,255,255,.78);transition:background .25s var(--ease),color .25s,transform .15s var(--ease)}
+.top .sport[aria-pressed="true"]{background:#fff;color:var(--brand-2);box-shadow:0 6px 16px -8px rgba(0,0,0,.5)}
+.top #asof{color:rgba(255,255,255,.8)}
+.top .statusrow .rbtn{background:#fff;color:var(--brand-2);border-color:#fff;font-weight:700}
+.top .statusrow .rbtn[disabled]{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.2)}
+/* refresh: a broadcast-style progress board (dark panel, glowing bar with a light sweep, five stages) and a ring spinner */
+.rbtn.running{display:inline-flex;align-items:center;gap:8px;opacity:1}
+.rring{width:15px;height:15px;border-radius:50%;border:2px solid rgba(255,255,255,.28);border-top-color:#fff;animation:rspin .7s linear infinite}
+@keyframes rspin{to{transform:rotate(360deg)}}
+.rpanel.run{padding:0;background:none;overflow:hidden}
+.rboard{position:relative;display:grid;gap:12px;padding:16px 18px;border-radius:16px;color:#fff;background:radial-gradient(90% 140% at 0% 0%,rgba(16,163,90,.18),transparent 60%),linear-gradient(135deg,#17123f,#0d0a26);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 16px 32px -20px rgba(13,10,38,.8)}
+.rboard::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px) 0 0/100% 6px;pointer-events:none}
+.rbtop{display:flex;align-items:center;gap:10px;min-width:0}
+.rbtop b{font-family:var(--font-head);font-size:15px;letter-spacing:.01em}
+.rstage{font-size:12.5px;color:rgba(255,255,255,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rpct{margin-left:auto;font-family:var(--font-head);font-weight:700;font-size:26px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.rpct small{font-size:14px;opacity:.6;margin-left:1px}
+.rlive{flex:none;width:8px;height:8px;border-radius:50%;background:#3ee08f;box-shadow:0 0 0 0 rgba(62,224,143,.6);animation:rlive 1.6s ease-out infinite}
+@keyframes rlive{70%{box-shadow:0 0 0 8px rgba(62,224,143,0)}100%{box-shadow:0 0 0 0 rgba(62,224,143,0)}}
+.rbar{position:relative;height:6px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+.rbar i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,#10a35a,#3ee08f);box-shadow:0 0 14px rgba(62,224,143,.55);transition:width 2.8s linear;overflow:hidden}
+.rbar i::after{content:"";position:absolute;top:0;bottom:0;width:60px;left:-60px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent);animation:rsweep 1.8s ease-in-out infinite}
+@keyframes rsweep{to{left:100%}}
+.rsteps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:0;padding:0;list-style:none}
+.rsteps li{position:relative;display:grid;justify-items:start;gap:6px;font-size:11.5px;color:rgba(255,255,255,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rsteps li span{width:100%;height:3px;border-radius:99px;background:rgba(255,255,255,.12)}
+.rsteps li.done{color:rgba(255,255,255,.75)}
+.rsteps li.done span{background:#3ee08f}
+.rsteps li.on{color:#fff;font-weight:600}
+.rsteps li.on span{background:linear-gradient(90deg,#3ee08f,rgba(62,224,143,.25));animation:ron 1.2s ease-in-out infinite alternate}
+@keyframes ron{from{opacity:.55}to{opacity:1}}
+.rnote{margin:0;font-size:12.5px;color:rgba(255,255,255,.6)}
+/* energy: racing stripes along the bar, a glowing head, sprinting chevrons, a floodlight sweep, stages that flash when done */
+.rbar i{background:repeating-linear-gradient(115deg,rgba(255,255,255,.22) 0 8px,transparent 8px 18px),linear-gradient(90deg,#0e9a52,#3ee08f);background-size:40px 100%,100% 100%;animation:rrace .6s linear infinite}
+@keyframes rrace{to{background-position:40px 0,0 0}}
+.rbar{height:8px;overflow:visible}
+.rbar i{overflow:visible}
+.rbar i::after{display:none}
+.rhead{position:absolute;right:-6px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:#eafff3;box-shadow:0 0 0 3px rgba(62,224,143,.35),0 0 18px 4px rgba(62,224,143,.8);animation:rhead 1s ease-in-out infinite}
+@keyframes rhead{50%{box-shadow:0 0 0 6px rgba(62,224,143,.12),0 0 26px 8px rgba(62,224,143,.9)}}
+.rchev{display:inline-flex;margin-left:auto;gap:1px}
+.rchev i{width:9px;height:14px;background:#3ee08f;clip-path:polygon(0 0,45% 0,100% 50%,45% 100%,0 100%,55% 50%);opacity:.2;animation:rchev .9s linear infinite}
+.rchev i:nth-child(2){animation-delay:.15s}.rchev i:nth-child(3){animation-delay:.3s}
+@keyframes rchev{30%{opacity:1;transform:translateX(2px)}60%{opacity:.2}}
+.rchev+.rpct{margin-left:10px}
+.rflood{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}
+.rflood::before{content:"";position:absolute;top:-40%;bottom:-40%;width:35%;left:-40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.07),transparent);transform:skewX(-18deg);animation:rflood 4.5s ease-in-out infinite}
+@keyframes rflood{55%,100%{left:120%}}
+.rsteps li.flash span{animation:rflash .9s var(--ease) both}
+@keyframes rflash{0%{box-shadow:0 0 0 0 rgba(62,224,143,.9);transform:scaleY(1)}40%{box-shadow:0 0 14px 3px rgba(62,224,143,.8);transform:scaleY(2.2)}100%{box-shadow:none;transform:none}}
+/* entrance motion: only when the view changes */
+@keyframes rise{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+#list[data-anim] > *{animation:rise .5s var(--ease) both}
+#list[data-anim] > *:nth-child(2){animation-delay:.04s}#list[data-anim] > *:nth-child(3){animation-delay:.08s}#list[data-anim] > *:nth-child(4){animation-delay:.12s}
+#list[data-anim] > *:nth-child(5){animation-delay:.16s}#list[data-anim] > *:nth-child(6){animation-delay:.2s}#list[data-anim] > *:nth-child(7){animation-delay:.24s}#list[data-anim] > *:nth-child(n+8){animation-delay:.28s}
+#list[data-anim] .prow:nth-child(-n+10){animation:rise .45s var(--ease) both;animation-delay:calc(.25s + var(--d,0s))}
+/* match tiles */
+.mrow{transition:transform .2s var(--ease),box-shadow .2s var(--ease)}
+.mrow:active{transform:scale(.985)}
+@media (hover:hover){.mrow[data-open]:hover,.card:hover{box-shadow:0 1px 2px rgba(30,20,90,.06),0 18px 34px -18px rgba(30,20,90,.45)}.mrow[data-open]:hover{transform:translateY(-2px)}}
+.mpct{color:var(--ink)}
+.pbar{display:flex;height:6px;border-radius:99px;overflow:hidden;background:var(--seg);gap:2px}
+.pbar i{display:block;height:100%;border-radius:99px;transform-origin:left;animation:grow .8s var(--ease) both .15s}
+.pbar i.a{background:var(--brand)}.pbar i.d{background:color-mix(in srgb,var(--muted) 45%,transparent)}.pbar i.b{background:var(--win)}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.mrow .mline:first-of-type .mpct{color:var(--brand)}
+:root[data-theme="dark"] .mrow .mline:first-of-type .mpct{color:var(--accent)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .mrow .mline:first-of-type .mpct{color:var(--accent)}}
+.gh{font-family:var(--font-head);letter-spacing:-.01em}
+.chip,.seg button,.tab,.dockbtn,.rrow button,.trk,.slp{transition:background .2s var(--ease),color .2s,transform .15s var(--ease),box-shadow .2s}
+.chip:active,.rrow button:active,.trk:active,.slp:active,.tab:active{transform:scale(.96)}
+.verdict{animation:rise .35s var(--ease) both}
+.pill.good,.pill.bad{animation:pop .35s var(--ease) both}
+@keyframes pop{from{transform:scale(.85);opacity:.4}to{transform:none;opacity:1}}
+/* match page: search, market tabs (pinned while scrolling), market board */
+.msearch{position:relative;display:block}
+.msearch svg{position:absolute;left:14px;top:50%;width:18px;height:18px;margin-top:-9px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round}
+.msearch input{width:100%;min-height:48px;padding:0 90px 0 42px;border:1px solid var(--line);border-radius:14px;background:var(--surface);font-size:16px;color:var(--ink);transition:border-color .2s,box-shadow .2s}
+.msearch input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 4px color-mix(in srgb,var(--brand) 18%,transparent)}
+.mcount{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:12.5px;color:var(--muted);font-weight:600}
+.mtabs{position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--chrome));z-index:6;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 2px;margin:0 -2px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.mtabs::-webkit-scrollbar{display:none}
+.mtab{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;font-size:14px;cursor:pointer;transition:background .2s var(--ease),color .2s,transform .15s var(--ease)}
+.mtab .n{font-size:11.5px;min-width:20px;padding:1px 6px;border-radius:99px;background:var(--seg);color:var(--muted);text-align:center}
+.mtab[aria-selected="true"]{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 8px 18px -10px var(--brand)}
+.mtab[aria-selected="true"] .n{background:rgba(255,255,255,.22);color:#fff}
+.mtab:active{transform:scale(.95)}
+.mkts{display:grid;gap:18px}
+.mkt{display:grid;gap:8px}
+.mkh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:4px 2px 0;text-transform:none;letter-spacing:0;color:var(--ink);font-family:var(--font-head);font-size:19px}
+.mkh small{font-family:var(--font-body);font-size:12.5px;font-weight:500;color:var(--muted)}
+.mrows{display:grid;gap:10px}
+.prow{background:var(--surface);border-radius:16px;padding:14px;box-shadow:var(--shadow);border-top:0!important;transition:box-shadow .2s}
+.prow .pwho{grid-column:1/-1;display:flex;align-items:center;gap:10px;min-width:0}
+.prow .pwn{min-width:0}
+.prow .pwn .name{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow .badges{margin-top:4px}
+.avatar{flex:none;border-radius:50%;object-fit:cover;object-position:top;background:var(--seg);border:2px solid var(--surface);box-shadow:0 0 0 1px var(--line)}
+.teamchips .chip{display:inline-flex;align-items:center;gap:6px}
+.who.withav{display:flex;align-items:center;gap:10px}
+.whot{min-width:0}
+.avatar{width:40px;height:40px}
+.teamchips .crest{width:20px;height:20px;padding:1px}
+/* desktop: left rail, wider canvas, two columns */
+@media (min-width:1024px){
+  body{padding-bottom:40px}
+  body.hasslip{padding-bottom:110px}
+  .wrap{max-width:1160px;padding-left:max(32px,env(safe-area-inset-left,0px));padding-right:32px;margin-left:calc(96px + max(0px,(100vw - 96px - 1160px)/2))}
+  .top{margin-left:-32px;margin-right:-32px;padding-left:32px;padding-right:32px;border-radius:0 0 28px 28px;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:28px;row-gap:12px}
+  .top .bar{grid-column:1/-1}
+  .top .sports{grid-column:1;min-width:520px}
+  .top .statusrow{grid-column:2;justify-content:flex-end}
+  h1{font-size:30px}
+  .dock{top:0;bottom:0;right:auto;width:96px;padding:20px 10px;border-top:0;border-right:1px solid var(--line);background:var(--surface)}
+  .dock-in{flex-direction:column;justify-content:center;height:100%;gap:8px;max-width:none}
+  .tab,.dockbtn{flex:none;min-height:64px;font-size:12px}
+  .slipbar{left:96px}
+  .controls{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+  .controls>#stat-chips,.controls>#lg-chips,.controls>#fpanel,.controls>.hint{grid-column:1/-1}
+  #list[data-view="matches"],#list[data-view="best"],#list[data-view="probable"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+  #list[data-view="matches"]>:not(.mrow),#list[data-view="best"]>:not(article.card),#list[data-view="probable"]>:not(article.card){grid-column:1/-1}
+  #list[data-view="matches"]>.mrow.past{grid-column:auto}
+  .mrows{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .about{max-width:760px}
+}
+@media (min-width:1400px){#list[data-view="matches"]{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* page transitions */
+.top{view-transition-name:hdr}
+.dock{view-transition-name:dock}
+::view-transition-old(root){animation:vt-out .26s cubic-bezier(.4,0,1,1) both}
+::view-transition-new(root){animation:vt-in .42s var(--ease) both}
+html.vt-back::view-transition-old(root){animation-name:vt-out-back}
+html.vt-back::view-transition-new(root){animation-name:vt-in-back}
+@keyframes vt-out{to{opacity:0;transform:translateX(-28px) scale(.985)}}
+@keyframes vt-in{from{opacity:0;transform:translateX(36px) scale(.985)}}
+@keyframes vt-out-back{to{opacity:0;transform:translateX(28px) scale(.985)}}
+@keyframes vt-in-back{from{opacity:0;transform:translateX(-36px) scale(.985)}}
+::view-transition-group(mhero){animation-duration:.5s;animation-timing-function:cubic-bezier(.2,.8,.2,1);z-index:5}
+::view-transition-old(mhero),::view-transition-new(mhero){height:100%;width:100%;object-fit:cover;border-radius:16px}
+::view-transition-old(mhero){animation:vt-fade-out .25s ease both}
+::view-transition-new(mhero){animation:vt-fade-in .35s ease .12s both}
+::view-transition-group(cr-home),::view-transition-group(cr-away){animation-duration:.55s;animation-timing-function:cubic-bezier(.2,.8,.2,1);z-index:6}
+::view-transition-group(hdr),::view-transition-group(dock){animation:none}
+@keyframes vt-fade-out{to{opacity:0}}
+@keyframes vt-fade-in{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+@media (prefers-reduced-motion:reduce){#list[data-anim] > *,#list[data-anim] .prow,.pbar i,.verdict,.pill.good,.pill.bad,.rring,.rlive,.rbar i,.rbar i::after,.rhead,.rchev i,.rflood::before,.rsteps li.on span,.rsteps li.flash span{animation:none!important}.rbar i{transition:none}}
 </style>
 
 <div class="wrap">
@@ -474,6 +650,14 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
   /* ---------- recalibration from the live record (calibration.json): a shift on the log-odds scale, only for prop types whose chances were
      measured as leaning the same way over enough predictions and game days (see scorecard.py). No file or no adjustment = unchanged. ---------- */
   var CAL=null;
+  /* player photos (photos.json: data URIs packed by photos.py); a player without one shows the team crest */
+  var PHOTOS=null;
+  function loadPhotos(){fetch('photos.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(d){PHOTOS=d;if(cur)render();}).catch(function(){PHOTOS=null});}
+  function photoOf(name){var t=PHOTOS&&PHOTOS[S.sport==='nba'?'nba':S.sport==='football'?'football':''];var u=t&&t[name];return (typeof u==='string'&&/^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(u))?u:null}
+  function avatar(p,size){
+    var u=photoOf(p.name); if(u)return '<img class="avatar" src="'+u+'" width="'+size+'" height="'+size+'" alt="">';
+    var g=cur&&cur.GAMES[p.game]; return g?crest(cid(g,p.home?'home':'away'),p.team,size):'';
+  }
   function loadCal(){fetch('calibration.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(d){CAL=d;if(cur)render();}).catch(function(){CAL=null});}
   function calOf(stat,sport){return CAL&&CAL.sports&&CAL.sports[sport||S.sport]&&CAL.sports[sport||S.sport][stat]||null}
   function propWin(r,line,side){
@@ -571,8 +755,8 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     if(fm)notes+='<p><strong>Learning from last game:</strong> '+(fm[0]>0?'raised ':'lowered ')+Math.abs(fm[0])+'% because he '+esc(fm[1])+'. Tested on past games, this kind of miss tends to carry into the next game.</p>';
     notes+='<p>Model expects <strong>'+r.mu.toFixed(2).replace(/\.?0+$/,'')+'</strong> '+esc(r.unit.toLowerCase())+'. Last-10-game average: '+r.avg10+'. '+(p.tag?esc(p.tag)+'.':'Plays about '+Math.round(p.minutes)+' minutes.')+'</p>';
     return '<article class="card'+(dim?' dim':'')+'" data-key="'+esc(sk)+'" data-base="'+esc(r.base)+'">'+
-      '<div class="head"><div class="who"><div class="name">'+esc(p.name)+'</div>'+
-      '<div class="meta">'+esc(r.unit)+' \u00b7 '+esc(p.team)+(p.home?' vs ':' at ')+esc(p.opp)+' \u00b7 '+esc(when(g))+'</div></div>'+
+      '<div class="head"><div class="who withav">'+avatar(p,40)+'<div class="whot"><div class="name">'+esc(p.name)+'</div>'+
+      '<div class="meta">'+esc(r.unit)+' \u00b7 '+esc(p.team)+(p.home?' vs ':' at ')+esc(p.opp)+' \u00b7 '+esc(when(g))+'</div></div></div>'+
       '<div class="pct">'+pctHTML(e)+'</div></div>'+
       (badges?'<div class="badges">'+badges+'</div>':'')+
       '<div class="inputs3"><label class="field"><span>Line offered</span><input data-field="line" type="number" inputmode="decimal" step="0.5" min="0" value="'+e.line+'"></label>'+oddsBoxes(r,e,false)+'</div>'+
@@ -597,6 +781,42 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       '<label class="field"><span>Line</span><input data-field="line" type="number" inputmode="decimal" step="0.5" min="0" value="'+e.line+'"></label>'+
       oddsBoxes(r,e,true)+
       '<div class="sres">'+sresHTML(r,e)+'</div><div class="oth">'+othHTML(r,true)+'</div>'+verdictBox(r,true)+'<div class="l5 srl5">'+l5HTML(r,e)+'</div></div>';
+  }
+  /* ---------- match props grouped by market: one section per prop, every player in it ---------- */
+  function pmRowHTML(r){
+    var e=evalRow(r,true), p=r.p, lo=qtile(r.d,0.1), hi=qtile(r.d,0.9), fm=p.stats[r.stat]&&p.stats[r.stat].form;
+    var flags=(p.status?'<span class="badge warn">'+esc(p.status)+'</span>':'')+(fm?'<span class="badge">Form '+(fm[0]>0?'+':'\u2212')+Math.abs(fm[0])+'%</span>':'');
+    return '<div class="srow prow" data-key="'+esc(stateKey(r))+'" data-base="'+esc(r.base)+'" data-player="'+esc(p.name.toLowerCase())+'">'+
+      '<div class="pwho">'+avatar(p,40)+'<div class="pwn"><div class="name">'+esc(p.name)+'</div><div class="meta">'+esc(p.team)+' \u00b7 '+(p.tag?esc(p.tag):'about '+Math.round(p.minutes)+' min')+'</div>'+(flags?'<div class="badges">'+flags+'</div>':'')+'</div></div>'+
+      '<div class="spred"><span class="slabel">'+esc(r.unit)+esc(calTag(r))+'</span><b>'+r.mu.toFixed(r.mu<1?2:1)+'</b><span class="range">likely '+lo+'\u2013'+hi+'</span></div>'+
+      '<label class="field"><span>Line</span><input data-field="line" type="number" inputmode="decimal" step="0.5" min="0" value="'+e.line+'"></label>'+
+      oddsBoxes(r,e,true)+
+      '<div class="sres">'+sresHTML(r,e)+'</div><div class="oth">'+othHTML(r,true)+'</div>'+verdictBox(r,true)+'<div class="l5 srl5">'+l5HTML(r,e)+'</div></div>';
+  }
+  function marketsHTML(m,all){
+    var stats=cur.STATS.filter(function(s){return all.some(function(p){return p.stats[s]})});
+    if(S.pmk!=='all'&&stats.indexOf(S.pmk)<0)S.pmk=stats[0];
+    var q=(S.mq||'').trim().toLowerCase();
+    var tabs='<div class="mtabs" role="tablist" aria-label="Prop markets"><button class="mtab" role="tab" data-pmk="all" aria-selected="'+(S.pmk==='all')+'">All markets</button>'+
+      stats.map(function(st){var n=all.filter(function(p){return p.stats[st]}).length;return '<button class="mtab" role="tab" data-pmk="'+st+'" aria-selected="'+(S.pmk===st)+'">'+esc(cur.d.labels[st])+'<span class="n">'+n+'</span></button>'}).join('')+'</div>';
+    var search='<label class="msearch"><span class="sr">Search a player in this '+noun()+'</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="mq" type="search" autocomplete="off" placeholder="Search a player in this '+noun()+'" value="'+esc(S.mq||'')+'"><span class="mcount" id="mcount"></span></label>';
+    var show=S.pmk==='all'?stats:[S.pmk];
+    var secs=show.map(function(st){
+      var ps=all.filter(function(p){return p.stats[st]}).map(function(p){return cur.ROWMAP[p.game+'|'+p.name+'|'+st]}).filter(Boolean)
+        .sort(function(a,b){return b.mu-a.mu});
+      var rows=ps.map(function(r){var hit=!q||r.p.name.toLowerCase().indexOf(q)>=0;return hit?pmRowHTML(r):pmRowHTML(r).replace('<div class="srow prow"','<div hidden class="srow prow"')}).join('');
+      return '<section class="mkt" data-mkt="'+st+'"><h3 class="mkh"><span>'+esc(cur.d.labels[st])+'</span><small>'+ps.length+' players \u00b7 highest expected first</small></h3><div class="mrows">'+rows+'</div></section>';
+    }).join('');
+    return search+tabs+'<div class="mkts">'+secs+'</div><div class="empty" id="mnone"'+(q&&!all.some(function(p){return p.name.toLowerCase().indexOf(q)>=0})?'':' hidden')+'><strong>No player matches</strong>Try part of the name.</div>';
+  }
+  function mFilter(){              // search inside the match: hide rows in place (no re-render, typing keeps focus)
+    var q=(S.mq||'').trim().toLowerCase(), shown=0, names={};
+    document.querySelectorAll('.mkt').forEach(function(sec){
+      var n=0; sec.querySelectorAll('.prow').forEach(function(r){var hit=!q||r.dataset.player.indexOf(q)>=0;r.hidden=!hit;if(hit){n++;names[r.dataset.player]=1}});
+      sec.hidden=n===0; shown+=n;
+    });
+    var c=$('#mcount'); if(c)c.textContent=q?Object.keys(names).length+' found':'';
+    var none=$('#mnone'); if(none)none.hidden=!(q&&shown===0);
   }
   function playerCardHTML(p){
     var badges='';
@@ -747,9 +967,10 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     var foot=m.grid?'<span>Draw '+pct1(pr.draw)+(bk&&bk.ml&&bk.ml.draw?' ('+bk.ml.draw.toFixed(2)+')':'')+'</span><span>Expected goals '+m.xg_home.toFixed(1)+' \u2013 '+m.xg_away.toFixed(1)+'</span>'
                :SPORTS[S.sport].mk?'<span>About '+Math.round(m.nba.mu_total)+' games</span><span>Best of '+(m.best_of||3)+(m.surface?' \u00b7 '+m.surface.charAt(0).toUpperCase()+m.surface.slice(1):'')+'</span>'
                :(m.nba?'<span>Predicted '+Math.round(m.nba.mu_away)+' \u2013 '+Math.round(m.nba.mu_home)+'</span>':'')+'<span>'+(nOut?nOut+' ruled out':'No one ruled out')+'</span>';
-    return '<button type="button" class="mrow" data-open="'+esc(m.id)+'" aria-label="'+esc(tn(m,'away')+' at '+tn(m,'home')+': open')+'">'+
+    return '<button type="button" class="mrow" data-open="'+esc(m.id)+'"'+(S.vtId===m.id&&!S.match?' style="view-transition-name:mhero"':'')+' aria-label="'+esc(tn(m,'away')+' at '+tn(m,'home')+': open')+'">'+
       '<div class="mmeta"><span>'+esc(timeLabel(m))+'</span><span>'+esc(m.league_name||(SPORTS[S.sport].lname||'NBA'))+(m.neutral?' \u00b7 neutral ground':'')+(m.rough?' \u00b7 rough':'')+'</span></div>'+
-      order(m).map(function(sd){return '<div class="mline">'+crest(cid(m,sd),tn(m,sd),32)+'<span class="mname">'+esc(tn(m,sd))+'</span>'+(bk&&bk.ml&&bk.ml[sd]?'<span class="mod" title="'+esc(bk.provider)+' price">'+bk.ml[sd].toFixed(2)+'</span>':'')+(pr?'<b class="mpct">'+pct1(pr[sd])+'</b>':'')+'</div>'}).join('')+
+      order(m).map(function(sd){var cr=crest(cid(m,sd),tn(m,sd),32);if(S.vtId===m.id&&!S.match)cr=vtName(cr,'cr-'+sd);return '<div class="mline">'+cr+'<span class="mname">'+esc(tn(m,sd))+'</span>'+(bk&&bk.ml&&bk.ml[sd]?'<span class="mod" title="'+esc(bk.provider)+' price">'+bk.ml[sd].toFixed(2)+'</span>':'')+(pr?'<b class="mpct">'+pct1(pr[sd])+'</b>':'')+'</div>'}).join('')+
+      (pr?'<div class="pbar" aria-hidden="true">'+(m.grid?['home','draw','away']:order(m)).map(function(sd,i){return '<i class="'+(sd==='draw'?'d':(i===0?'a':'b'))+'" style="width:'+(pr[sd]*100).toFixed(1)+'%"></i>'}).join('')+'</div>':'')+
       '<div class="mfoot">'+foot+'<span>'+(SPORTS[S.sport].mk?'':(np?np+' players':'no player data')+' ')+'\u203a</span></div></button>';
   }
   /* games that have started: scores come from live.json / the live tracker; props close at kick-off */
@@ -878,7 +1099,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     var football=!!m.grid, bets=!!(m.grid||m.nba), tennis=!!SPORTS[S.sport].mk; if(!bets)S.mview='props'; if(tennis)S.mview='bets';
     var xg=football?' \u00b7 expected goals '+m.xg_home.toFixed(1)+' \u2013 '+m.xg_away.toFixed(1):'';
     var head='<div><button type="button" class="chip" data-back="1">\u2190 All '+nouns()+'</button></div>'+
-      '<article class="card"><div class="dhead">'+order(m).map(function(sd,i){return (i?'<div class="dvs">'+(isVs(m)?'v':'at')+'</div>':'')+'<div class="dteam">'+crest(cid(m,sd),tn(m,sd),56)+'<span>'+esc(tn(m,sd))+'</span></div>'}).join('')+'</div>'+
+      '<article class="card dcard" style="view-transition-name:mhero"><div class="dhead">'+order(m).map(function(sd,i){return (i?'<div class="dvs">'+(isVs(m)?'v':'at')+'</div>':'')+'<div class="dteam">'+vtName(crest(cid(m,sd),tn(m,sd),56),'cr-'+sd)+'<span>'+esc(tn(m,sd))+'</span></div>'}).join('')+'</div>'+
       '<div class="meta dmeta">'+esc(m.league_name||(SPORTS[S.sport].lname||'NBA'))+' \u00b7 '+esc(dayLabel(m))+' '+esc(timeLabel(m))+xg+(m.neutral?' \u00b7 neutral ground, no home advantage':'')+'</div>'+
       (m.rough?'<div class="verdict warn">'+esc(m.rough)+'</div>':'')+
       (m.cup&&!m.rough?'<div class="meta dmeta">Cup match: chances are for the 90 minutes (what match bets settle on). Managers often rest players in cups, so check the line-ups before player bets.</div>':'')+
@@ -894,20 +1115,13 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     }
     var outs='';
     ['home','away'].forEach(function(side){var o=outsOf(m,side);if(o.length)outs+='<div class="notice">Ruled out for '+esc(tn(m,side))+': '+o.map(esc).join(', ')+'. Their absence is not priced into the numbers; it often raises teammates\' output.</div>';});
-    var statChips='<div class="chips"><button class="chip" data-stat="all" aria-pressed="'+(S.stat==='all')+'">All stats</button>'+cur.STATS.map(function(st){return '<button class="chip" data-stat="'+st+'" aria-pressed="'+(S.stat===st)+'">'+esc(cur.d.labels[st])+'</button>'}).join('')+'</div>';
-    var chips=outs+'<p class="hint">Players expected to play, with what the model predicts. Type the line and odds your bookmaker shows.</p>'+statChips+'<div class="chips"><button class="chip" data-mt="all" aria-pressed="'+(S.mteam==='all')+'">Both teams</button>'+
-      order(m).map(function(sd){return '<button class="chip" data-mt="'+sd+'" aria-pressed="'+(S.mteam===sd)+'">'+esc(tn(m,sd))+'</button>'}).join('')+'</div>';
-    var all=cur.d.players.filter(function(p){return p.game===m.id&&cur.STATS.some(function(s){return p.stats[s]&&(S.stat==='all'||S.stat===s)})});
-    var body='';
+    var chips=outs+'<div class="chips teamchips"><button class="chip" data-mt="all" aria-pressed="'+(S.mteam==='all')+'">Both teams</button>'+
+      order(m).map(function(sd){return '<button class="chip" data-mt="'+sd+'" aria-pressed="'+(S.mteam===sd)+'">'+crest(cid(m,sd),tn(m,sd),20)+esc(tn(m,sd))+'</button>'}).join('')+'</div>';
+    var all=cur.d.players.filter(function(p){return p.game===m.id&&(S.mteam==='all'||p.home===(S.mteam==='home'))&&cur.STATS.some(function(s){return p.stats[s]})});
+    var body;
     if(!all.length){
       body='<div class="empty"><strong>No player data for this '+noun()+'</strong>Players need at least 5 recent games in the data.'+(football?' Match bets are still available.':'')+'</div>';
-    }else{
-      order(m).map(function(sd){return [sd,tn(m,sd),cid(m,sd)]}).forEach(function(t){
-        if(S.mteam!=='all'&&S.mteam!==t[0])return;
-        var ps=all.filter(function(p){return p.home===(t[0]==='home')}).sort(function(a,b){return (b.minutes||0)-(a.minutes||0)||startN(b)-startN(a)||(b.stats.shots?b.stats.shots.mu:0)-(a.stats.shots?a.stats.shots.mu:0)});
-        if(ps.length)body+='<h3 class="gh tg">'+crest(t[2],t[1],24)+'<span>'+esc(t[1])+' ('+ps.length+')</span></h3>'+ps.map(playerCardHTML).join('');
-      });
-    }
+    }else body=marketsHTML(m,all)+'<p class="hint">Type the line and odds your bookmaker shows: the chance, break-even price and verdict update as you type.</p>';
     return head+chips+body;
   }
   function matchCardHTML(m){
@@ -1527,6 +1741,19 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     $('#q-label').textContent=tb==='matches'?'Team':'Player'; $('#q').placeholder=tb==='matches'?'Search team':'Search name';
   }
   function none(title,hint){return '<div class="empty">'+(cur.d.games.length?'<strong>'+title+'</strong>'+hint:'<strong>No upcoming games right now</strong>New games appear after the next refresh.')+'</div>'}
+  var lastVK='', animT=null;
+  /* page transitions (View Transitions API): the tapped match tile grows into the match header, crests glide, pages slide.
+     Browsers without it, or with reduced motion, just switch. */
+  function vtName(html,name){return html.replace(/^<(\w+) /,'<$1 style="view-transition-name:'+name+'" ')}
+  function vt(update,dir){
+    var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(!document.startViewTransition||reduce){update();return;}
+    var h=document.documentElement; h.classList.toggle('vt-back',dir==='back');
+    S.vt=true;
+    var tr; try{tr=document.startViewTransition(function(){update();});}catch(e){S.vt=false;update();return;}
+    var done=function(){S.vt=false;h.classList.remove('vt-back');};
+    tr.finished.then(done,done);
+  }
   function render(){
     var act=document.activeElement, keep=null;
     if(act&&act.dataset&&act.dataset.field&&act.closest('[data-key]')){
@@ -1543,6 +1770,11 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     $('#target').disabled=(parseFloat(S.min)||0)>1;
     var showIntro=!!S.intro&&!rec&&!lvw&&!slv&&!S.match; $('#intro').hidden=!showIntro; $('#helpbtn').setAttribute('aria-pressed',String(showIntro));
     setControls(); counts();
+    /* layout hook (desktop grids) and entrance motion: content rises in only when the view changes, not on every redraw */
+    var L=$('#list'), vk=[S.sport,S.tab,S.view,S.match,S.mview,S.pmk,S.pday,S.rtab,S.mteam].join('|');
+    L.dataset.view=rec?'record':slv?'slip':lvw?'live':(S.tab==='matches'?(S.match?'detail':'matches'):S.tab);
+    if(vk!==lastVK&&S.vt){lastVK=vk;delete L.dataset.anim;}
+    if(vk!==lastVK){lastVK=vk;L.dataset.anim='1';clearTimeout(animT);animT=setTimeout(function(){delete L.dataset.anim},1400);}
     if(rec){document.querySelector('.controls').hidden=true;$('#list').innerHTML=recordHTML();return;}
     if(slv){document.querySelector('.controls').hidden=true;$('#hint').textContent='';$('#list').innerHTML=slipHTML();return;}
     if(lvw){document.querySelector('.controls').hidden=true;$('#hint').textContent='';$('#list').innerHTML=liveHTML();return;}
@@ -1590,7 +1822,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
       if(!its.length)html=none('No props match','Try another game, stat or name.');
       if(its.length>S.shown)html+='<button class="more" id="more">Show more ('+(its.length-S.shown)+' left)</button>';
     }
-    list.innerHTML=html;
+    list.innerHTML=html; if(S.match&&S.mq)mFilter();
     if(keep){
       var hosts=list.querySelectorAll('[data-key]');
       for(var i=0;i<hosts.length;i++){
@@ -1606,6 +1838,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
   document.addEventListener('click',function(ev){
     var t=ev.target.closest('button'); if(!t)return;
     if(t.id==='plbtn'){S.plshow=!S.plshow;plBtn();return;}      // show / hide this week's P/L in place: no navigation
+    if(t.dataset.pmk){S.pmk=t.dataset.pmk;render();var mt=document.querySelector('.mtabs');if(mt){var a=mt.querySelector('[aria-selected=true]');if(a)a.scrollIntoView({block:'nearest',inline:'center'});}return;}
     if(t.dataset.mny){moneyClick(t);return;}
     if(t.dataset.mpl||t.dataset.mkind){            // toggles inside a form: no re-render, so typed values stay
       if(t.dataset.mpl)S.mplsign=t.dataset.mpl; else S.mkind=t.dataset.mkind;
@@ -1635,13 +1868,19 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     else if(t.dataset.slipclear){SLIP=[];slipSave();S.slipBook='';S.view=null;render();}
     else if(t.dataset.del){LEDGER=LEDGER.filter(function(b){return b.id!==t.dataset.del});ledgerSave();render();}
     else if(t.dataset.sport){S.view=null;S.pday=null;if(t.dataset.sport===S.sport)render();else switchSport(t.dataset.sport);}
-    else if(t.dataset.tab){S.tab=t.dataset.tab;S.match=null;S.lm=null;S.shown=PAGE;save();render();window.scrollTo(0,0);}
+    else if(t.dataset.tab){var tb=t.dataset.tab;vt(function(){S.tab=tb;S.match=null;S.lm=null;S.shown=PAGE;save();render();window.scrollTo(0,0);},'fwd');}
     else if(t.dataset.stat){S.stat=t.dataset.stat;S.shown=PAGE;save();render();}
     else if(t.dataset.side){S.side=t.dataset.side;save();render();}
     else if(t.dataset.ol){S.ol=t.dataset.ol;save();render();}
     else if(t.dataset.om){S.om=t.dataset.om;save();render();}
-    else if(t.dataset.open){S.match=t.dataset.open;S.mview='props';S.mteam='all';render();window.scrollTo(0,0);}
-    else if(t.dataset.back){S.match=null;S.lm=null;render();window.scrollTo(0,0);}
+    else if(t.dataset.open){
+      var id=t.dataset.open; S.vtId=id;
+      document.querySelectorAll('#list [style*="view-transition-name"]').forEach(function(el){el.style.viewTransitionName=''});   // one name per page
+      t.style.viewTransitionName='mhero';
+      var m0=cur.GAMES[id]; if(m0){var cs=t.querySelectorAll('.mline .crest');order(m0).forEach(function(sd,i){if(cs[i])cs[i].style.viewTransitionName='cr-'+sd});}
+      vt(function(){S.match=id;S.mview='props';S.mteam='all';S.pmk=null;S.mq='';render();window.scrollTo(0,0);},'fwd');
+    }
+    else if(t.dataset.back){vt(function(){S.match=null;S.lm=null;render();var el=S.vtId&&document.querySelector('.mrow[data-open="'+S.vtId+'"]');if(el)el.scrollIntoView({block:'center'});else window.scrollTo(0,0);},'back');}
     else if(t.dataset.live){S.lm=t.dataset.live;render();window.scrollTo(0,0);}
     else if(t.dataset.lv==='track'){trackStart();}
     else if(t.dataset.mv){S.mview=t.dataset.mv;render();}
@@ -1656,6 +1895,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
 
   function num(v){var x=parseFloat(String(v).replace(',','.'));return (isNaN(x)||x<=0)?null:x}
   $('#list').addEventListener('input',function(ev){
+    if(ev.target.id==='mq'){S.mq=ev.target.value;mFilter();return;}
     var inp=ev.target; if(!inp.dataset||!inp.dataset.field)return;
     var f=inp.dataset.field, v=num(inp.value);
     if(f==='lpline'||f==='lpo'||f==='lpu'){
@@ -1882,16 +2122,39 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
   function rRender(){
     var b=$('#rbtn'),p=$('#rpanel'); if(!b||!p)return;
     b.hidden=!rmcp; var wait=rWait();
-    b.disabled=rbusy||wait>0; b.textContent=wait>0?'Refresh started':'Refresh now';
+    b.disabled=rbusy||wait>0;
+    var running=rbusy||(wait>0&&!rFailed());
+    b.classList.toggle('running',running);
+    b.innerHTML=running?'<span class="rring" aria-hidden="true"></span><span>Refreshing</span>':'Refresh now';
     var html='',kind='';
     if(rbusy){html='<span>Starting the refresh\u2026</span>';}
     else if(ropen){
       var age=dataAgeMin();
       html='<span>Start a refresh now? It takes about 3 minutes and uses a small part of your Claude usage.'+(age!==null&&age<60?' The data is only '+Math.max(age,0)+' minutes old.':'')+'</span><div class="rrow"><button type="button" class="primary" data-r="start">Start refresh</button><button type="button" data-r="cancel">Cancel</button></div>';
     }else if(rmsg){html='<span>'+esc(rmsg.text)+'</span>';kind=rmsg.kind;}
-    else if(wait>0&&!rFailed()){html='<span>A refresh was started at '+hhmm(rLast())+'. The page checks for the new data and reloads by itself when it arrives (about 3 minutes).</span>';kind='good';}
+    else if(wait>0&&!rFailed()){
+      var el=(Date.now()-rLast())/1000, pct=Math.min(96,Math.round(el/1.8));   // ~3 minutes; never claims 100% before the data lands
+      var ST=[['Start',0],['Games',20],['Models',55],['Checks',125],['Publish',160]], cur=0; ST.forEach(function(x,i){if(el>=x[1])cur=i});
+      var left=Math.max(0,Math.round((180-el)/60));
+      html='<div class="rboard" role="progressbar" aria-label="Refresh progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pct+'">'+
+        '<span class="rflood" aria-hidden="true"></span>'+
+        '<div class="rbtop"><span class="rlive" aria-hidden="true"></span><b>Refreshing</b><span class="rstage">'+ST[cur][0]+'</span><span class="rchev" aria-hidden="true"><i></i><i></i><i></i></span><span class="rpct"><span class="rnum" data-v="'+pct+'">'+pct+'</span><small>%</small></span></div>'+
+        '<div class="rbar"><i style="width:'+pct+'%"><b class="rhead"></b></i></div>'+
+        '<ol class="rsteps">'+ST.map(function(x,i){return '<li class="'+(i<cur?'done':i===cur?'on':'')+'"><span></span>'+x[0]+'</li>'}).join('')+'</ol>'+
+        '<p class="rnote">Started '+hhmm(rLast())+(left?' \u00b7 about '+left+' min left':' \u00b7 nearly there')+' \u00b7 the page reloads itself when the new data lands.</p></div>';kind='run';}
     else if(rFailed()){html='<span>The refresh started at '+hhmm(rLast())+' did not update the data (it can be stopped by a safety check). Try Refresh now again; if it keeps happening, tell Claude.</span>';kind='bad';}
-    p.hidden=!html; p.className='rpanel'+(kind?' '+kind:''); p.innerHTML=html;
+    var old=p.querySelector('.rboard');
+    if(kind==='run'&&old&&!p.hidden){                   // already showing the board: move it along in place
+      var tmp=document.createElement('div'); tmp.innerHTML=html; var nb=tmp.querySelector('.rboard');
+      old.setAttribute('aria-valuenow',nb.getAttribute('aria-valuenow'));
+      old.querySelector('.rbar>i').style.width=nb.querySelector('.rbar>i').style.width;
+      old.querySelector('.rstage').textContent=nb.querySelector('.rstage').textContent;
+      old.querySelector('.rnote').textContent=nb.querySelector('.rnote').textContent;
+      var ol=old.querySelectorAll('.rsteps li'), nl=nb.querySelectorAll('.rsteps li');
+      ol.forEach(function(li,i){var c=nl[i].className;if(li.className!==c){if(c==='done')li.classList.add('flash');li.className=c+(c==='done'?' flash':'');}});
+      var num=old.querySelector('.rnum'), from=+num.dataset.v, to=+nb.querySelector('.rnum').dataset.v; num.dataset.v=to;
+      if(to!==from){var t0=performance.now();(function tick(t){var k=Math.min(1,(t-t0)/900);num.textContent=Math.round(from+(to-from)*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(tick);})(t0);}
+    }else{p.hidden=!html; p.className='rpanel'+(kind?' '+kind:''); p.innerHTML=html;}
     clearTimeout(rtimer); if(wait>0)rtimer=setTimeout(rRender,wait+500);
   }
   /* after a tap: look for the new data every 30 s; reload when it arrives, say so if it never does */
@@ -1908,6 +2171,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     rRender();
   }
   setInterval(rPoll,30000);
+  setInterval(function(){var w=rWait();if(w>0&&!rFailed()&&!document.hidden&&!ropen&&!rmsg)rRender();},3000);
   function rStart(){
     if(rbusy||rWait()>0||!rmcp)return;
     rbusy=true; rmsg=null; ropen=false; rRender();
@@ -1928,7 +2192,7 @@ body.hasslip{padding-bottom:calc(var(--dockh) + env(safe-area-inset-bottom,0px) 
     if(window.claude&&window.claude.use){window.claude.use('mcp').then(function(m){rmcp=m||null;rRender();if(S.view==='live')render();},function(){});}
   }catch(e){}
 
-  S.intro=(lget(IKEY)!=='1'); loadResults(); loadLive(); liveDb(); loadCal();
+  S.intro=(lget(IKEY)!=='1'); loadResults(); loadLive(); liveDb(); loadCal(); loadPhotos();
   loadSport(S.sport,function(){show(false);ledgerLoad();pricesLoad();moneyLoad();});
 })();
 </script>

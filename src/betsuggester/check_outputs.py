@@ -32,7 +32,7 @@ def check_players(d, min_players, problems):
 
 
 PUBLISHED = ["predictions.json", "predictions_soccer.json", "predictions_nfl.json", "predictions_cfb.json", "predictions_tennis.json",
-             "results.json", "live.json", "scorecard.json", "calibration.json", "prediction_log.json"]
+             "results.json", "live.json", "scorecard.json", "calibration.json", "prediction_log.json", "photos.json"]
 
 
 def strict_json_problems() -> list[str]:

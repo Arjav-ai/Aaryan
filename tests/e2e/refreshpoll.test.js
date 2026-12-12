@@ -22,7 +22,7 @@ async function page(b, tapAgoMin, genFn) {
   // 2. tapped 2 minutes ago: waiting message, no false alarm
   p = await page(b, 2, () => new Date(Date.now() - 20 * 3600e3).toISOString());
   t = await p.locator('#rpanel').innerText();
-  ok('while waiting it says it will reload by itself, no alarm', /reloads by itself/.test(t) && !/did not update/.test(t), t);
+  ok('while waiting it shows the progress board (reloads itself), no alarm', /reloads itself/.test(t) && !/did not update/.test(t), t);
   await p.context().close();
   // 3. tapped 2 minutes ago; the new data appears after the first load -> the page reloads itself once and shows it
   let n = 0; const newGen = new Date(Date.now() - 30e3).toISOString();
