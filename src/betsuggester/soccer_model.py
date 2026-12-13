@@ -60,10 +60,9 @@ def team_tiers(matches: pd.DataFrame) -> dict:
 
 
 class TeamModel:
-    def __init__(self, half_life_days=300, alpha=1e-3, rho=-0.05, disp=0.0, level_days=120, country_days=0, country_k=150.0):
+    def __init__(self, half_life_days=300, alpha=1e-3, rho=-0.05, disp=0.0, level_days=120):
         # disp > 0 adds spread beyond Poisson (goal counts vary more than Poisson says)
         self.half_life, self.alpha, self.rho, self.disp, self.level_days = half_life_days, alpha, rho, disp, level_days
-        self.country_days, self.country_k = country_days, country_k
 
     def fit(self, matches: pd.DataFrame, asof) -> "TeamModel":
         asof = pd.Timestamp(asof)
@@ -120,25 +119,7 @@ class TeamModel:
                 pred = sum(sum(self.expected_goals(r.home_id, r.away_id, bool(nt))) for r, nt in
                            zip(recent.itertuples(), neutral[(asof - matches.date).dt.days.to_numpy() <= self.level_days]))
                 self.level = float((recent.home_goals + recent.away_goals).sum() / pred)
-        self.clevel, self.country_of = {}, {}
-        if self.country_days and "league" in matches:
-            self._fit_country_levels(matches, asof)
         return self
-
-    def _fit_country_levels(self, matches, asof):
-        """Goal level per country. Ratings are pulled towards the average, so a league whose clubs only play each other
-        (Turkey, Saudi Arabia) ends up forecast too close to the overall goal level: high-scoring leagues too low.
-        The fix is the country's recent league goals / goals the model expects, shrunk towards 1 (country_k goals of
-        prior), used only when both clubs belong to that country."""
-        dom = matches[~matches.league.str.startswith("uefa") & ~matches.league.isin(DOMESTIC_CUPS)]
-        for r in dom.sort_values("date")[["league", "home_id", "away_id"]].itertuples(index=False):
-            c = r.league.split(".")[0]
-            self.country_of[r.home_id] = c; self.country_of[r.away_id] = c
-        recent = dom[((asof - dom.date).dt.days <= self.country_days) & dom.league.str.endswith(".1")]
-        for c, g in recent.groupby(recent.league.str.split(".").str[0]):
-            pred = sum(sum(self.expected_goals(r.home_id, r.away_id)) for r in g.itertuples())
-            actual = float((g.home_goals + g.away_goals).sum())
-            self.clevel[c] = (actual + self.country_k) / (pred + self.country_k)
 
     def key(self, team, country=None):
         """The rating used for a team: its own; else, in a domestic cup, its country's lower-league side; else None (average)."""
@@ -155,10 +136,6 @@ class TeamModel:
         d = lambda t: self.dfn[self.idx[t]] if t is not None else 0.0
         b = self.reg.intercept_
         lv = getattr(self, 'level', 1.0)
-        cof = getattr(self, 'country_of', {})
-        c = cof.get(home_id, country)
-        if c is not None and cof.get(away_id, c) == c:      # both clubs from one country: its goal level
-            lv *= getattr(self, 'clevel', {}).get(c, 1.0)
         ha = 0.0 if neutral else self.home_adv
         return float(lv * np.exp(b + a(h) + d(w) + ha)), float(lv * np.exp(b + a(w) + d(h)))
 

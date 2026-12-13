@@ -51,7 +51,9 @@ async function open(b, results) {
     const sp = await p.locator('.mk').nth(3).locator('.opct').allInnerTexts();
     ok(`over ${g.sets.line} sets chance equals the model's (${g.sets.p_over})`, Math.abs(parseInt(sp[0])/100 - g.sets.p_over) < 0.011 && Math.abs(parseInt(sp[0])+parseInt(sp[1])-100) <= 1, sp.join(','));
     const wp = await p.locator('.mk').nth(4).locator('.opct').allInnerTexts();
-    ok('to-win-a-set chances equal the model\'s', Math.abs(parseInt(wp[0])/100 - g.sets.p_set_home) < 0.011 && Math.abs(parseInt(wp[1])/100 - g.sets.p_set_away) < 0.011, wp.join(','));
+    // the page shows anything above 90% as "90%+"
+    const near = (t, v) => t.includes('90%+') ? v >= 0.895 : Math.abs(parseInt(t)/100 - v) < 0.011;
+    ok('to-win-a-set chances equal the model\'s', near(wp[0], g.sets.p_set_home) && near(wp[1], g.sets.p_set_away), wp.join(','));
     ok('the favourite is more likely to win a set than the underdog', (g.p_home>0.5) === (parseInt(wp[0])>parseInt(wp[1])), wp.join(','));
   }
   ok('handicap line is half a game (no push)', /\.5$/.test(String(await p.locator('.mk').nth(1).locator('[data-field=mline]').inputValue())));

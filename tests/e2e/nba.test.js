@@ -126,12 +126,12 @@ async function fresh(b, opts={}) {
 
   // 11 pinning: odds keep their line when starting-line setting changes
   await p.evaluate(()=>localStorage.clear()); await p.reload(); await p.waitForSelector('#list article.card');
-  const pc = cards(p).nth(2); const pn = await pc.locator('.name').innerText(); const pu=(await pc.locator('.meta').innerText()).split(' · ')[0];
+  const pc = cards(p).nth(2); const pn = await pc.locator('.name').innerText(); const pk = await pc.getAttribute('data-key');   // the same player can have a card in two games: match the exact card
   const lineBefore = await pc.locator('[data-field=line]').inputValue();
   await pc.locator('[data-field=odds]').fill('1.8'); await p.waitForTimeout(1000);
   await p.selectOption('#target','0.9'); await p.fill('#q',pn); await p.waitForTimeout(1000);
-  const same = await cards(p).evaluateAll((cs,[n,u])=>cs.filter(c=>c.querySelector('.name').textContent===n&&c.querySelector('.meta').textContent.startsWith(u)).map(c=>[c.querySelector('[data-field=line]').value,c.querySelector('[data-field=odds]').value]),[pn,pu]);
-  ok('line stays pinned after changing starting line', same.length>0 && same[0][0]===lineBefore && same[0][1]==='1.8', `${pn} ${pu}: before ${lineBefore}, after ${JSON.stringify(same)}`);
+  const same = await cards(p).evaluateAll((cs,[n,u])=>cs.filter(c=>c.querySelector('.name').textContent===n&&c.dataset.key===u).map(c=>[c.querySelector('[data-field=line]').value,c.querySelector('[data-field=odds]').value]),[pn,pk]);
+  ok('line stays pinned after changing starting line', same.length>0 && same[0][0]===lineBefore && same[0][1]==='1.8', `${pn} ${pk}: before ${lineBefore}, after ${JSON.stringify(same)}`);
   await p.fill('#q',''); await p.selectOption('#target','0.8');
 
   // 12 persistence

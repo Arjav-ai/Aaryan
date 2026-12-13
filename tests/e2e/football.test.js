@@ -47,8 +47,9 @@ const pc = t => t.includes('90%+') ? 90 : (t.includes('<1%') ? 0 : parseInt(t.ma
   ok('league chips: All + one per competition', (await p.locator('#lg-chips .chip').count())===lgs.length+1, String(await p.locator('#lg-chips .chip').count()));
   for (const lg of lgs) { await p.click(`#lg-chips [data-lg="${lg}"]`); const n = await p.locator('.mrow[data-open]').count(); const names=new Set(await p.locator('.mrow .mmeta').evaluateAll(e=>e.map(x=>x.lastElementChild.innerText.split(' \u00b7 ')[0]))); ok(`league filter ${lg}`, n===upcoming.filter(g=>g.league===lg).length && names.size===1, `${n} rows, ${[...names].join()}`); }
   await p.click('#lg-chips [data-lg="all"]');
-  await p.fill('#q','arsenal'); await p.waitForTimeout(900);
-  const ars = await p.locator('.mrow[data-open] .mname').allInnerTexts(); ok('team search finds Arsenal', ars.length>=1 && ars.some(n=>/Arsenal/.test(n)), ars.join(','));
+  const club = upcoming[0].home;   // any club on this week's list (a fixed name like Arsenal may have no match in the window)
+  await p.fill('#q', club.split(' ')[0].toLowerCase()); await p.waitForTimeout(900);
+  const ars = await p.locator('.mrow[data-open] .mname').allInnerTexts(); ok(`team search finds ${club}`, ars.length>=1 && ars.some(n=>n.includes(club.split(' ')[0])), ars.join(','));
   await p.fill('#q','zzzz'); await p.waitForTimeout(900); ok('team search with no match says so', /No matches found/.test(await p.locator('#list').innerText()));
   await p.fill('#q',''); await p.waitForTimeout(900);
 
