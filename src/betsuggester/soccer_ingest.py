@@ -19,7 +19,9 @@ LEAGUES = {"eng.1": "Premier League", "esp.1": "La Liga", "ger.1": "Bundesliga",
            "eng.charity": "Community Shield", "esp.super_cup": "Supercopa", "ita.super_cup": "Supercoppa",
            "ger.super_cup": "DFL-Supercup", "fra.super_cup": "Trophee des Champions", "uefa.super_cup": "UEFA Super Cup",
            # Saudi Arabia (added 11 Dec 2026): league and cup; ESPN has no Saudi second division, so smaller cup clubs are pooled
-           "ksa.1": "Saudi Pro League", "ksa.kings.cup": "King's Cup"}
+           "ksa.1": "Saudi Pro League", "ksa.kings.cup": "King's Cup",
+           # Turkey (added 13 Dec 2026): Super Lig only; ESPN carries no Turkish Cup
+           "tur.1": "Super Lig"}
 CUPS = {k for k in LEAGUES if not (k.endswith(".1") or k in ("uefa.champions", "uefa.europa", "uefa.europa.conf"))}
 # Lower divisions: results only, never shown. They rate the lower-league sides met in the cups (a promoted team is also
 # known from day one).
