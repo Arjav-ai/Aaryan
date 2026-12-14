@@ -21,12 +21,17 @@ LEAGUES = {"eng.1": "Premier League", "esp.1": "La Liga", "ger.1": "Bundesliga",
            # Saudi Arabia (added 11 Dec 2026): league and cup; ESPN has no Saudi second division, so smaller cup clubs are pooled
            "ksa.1": "Saudi Pro League", "ksa.kings.cup": "King's Cup",
            # Turkey (added 13 Dec 2026): Super Lig only; ESPN carries no Turkish Cup
-           "tur.1": "Super Lig"}
+           "tur.1": "Super Lig",
+           # Portugal (added 14 Dec 2026): league only on the page (the cup is ratings-only, see below)
+           "por.1": "Primeira Liga"}
 CUPS = {k for k in LEAGUES if not (k.endswith(".1") or k in ("uefa.champions", "uefa.europa", "uefa.europa.conf"))}
 # Lower divisions: results only, never shown. They rate the lower-league sides met in the cups (a promoted team is also
 # known from day one).
 RATINGS_ONLY = {"eng.2": "Championship", "eng.3": "League One", "eng.4": "League Two", "esp.2": "La Liga 2",
-                "ger.2": "2. Bundesliga", "ita.2": "Serie B", "fra.2": "Ligue 2"}
+                "ger.2": "2. Bundesliga", "ita.2": "Serie B", "fra.2": "Ligue 2",
+                # Taca de Portugal: its results make the league chances slightly better, but on 51 ties with a top-flight
+                # club the model was worse than plain cup averages (upsets underrated), so the cup itself is not shown
+                "por.taca.portugal": "Taca de Portugal"}
 EXTRA = {"STATUS_FINAL_AET": "aet", "STATUS_FINAL_PEN": "pen"}   # finished after extra time / on penalties
 ESPN_PATH = "soccer/{league}"
 

@@ -265,3 +265,9 @@ Every prop row has three boxes: Line offered, Over odds, Under odds. Type what t
 - Added `tur.1` (Super Lig) to `soccer_ingest.LEAGUES` (matches, player box scores, props) and to the outright simulation (18 teams, 3 relegated). ESPN has no Turkish Cup feed (no `tur.*` cup code answers), so only the league is covered.
 - Tested on 315 unseen Turkish league matches (walk-forward from Dec 2025): win/draw/loss log-loss 0.971 against 1.074 for league averages, result picked 54%. Over 2.5 ran low (said 51%, happened 58%; from Aug 2026 55% vs 60%).
 - Tried a goal level per country (recent league goals / expected, shrunk to 1) to fix that: slightly worse on all 2,482 top-flight matches (result z=1.6, over/under z=1.4 against it), so not used. Italy shows the same shortfall, so it is not Turkey-specific.
+
+## Portuguese Primeira Liga (14 Dec 2026)
+
+- Added `por.1` (Primeira Liga) to `soccer_ingest.LEAGUES` (matches, player box scores, props) and the outright simulation (18 teams, 2 relegated directly).
+- Tested on 323 unseen league matches (walk-forward from Dec 2025): win/draw/loss log-loss 0.940 against 1.085 for league averages, result picked 55%; over 2.5 said 51%, happened 55%.
+- Taca de Portugal (`por.taca.portugal`) is in `RATINGS_ONLY` and `DOMESTIC_CUPS`: downloaded and used for ratings (league log-loss 0.943 without it, 0.940 with it), never shown. On 51 cup ties with a top-flight club the model scored 1.163 against 1.105 for cup averages: lower-league sides won about a quarter of those ties, where the model gave them about 15%. ESPN has no Portuguese second division to rate those sides from.

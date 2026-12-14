@@ -12,7 +12,7 @@ from .db import connect
 
 MAX_GOALS = 10
 DOMESTIC_CUPS = {"eng.fa", "eng.league_cup", "esp.copa_del_rey", "ita.coppa_italia", "ger.dfb_pokal", "fra.coupe_de_france",
-                 "ksa.kings.cup"}
+                 "ksa.kings.cup", "por.taca.portugal"}
 
 
 def low_id(country: str) -> str:

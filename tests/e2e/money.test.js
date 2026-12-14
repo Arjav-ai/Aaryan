@@ -43,8 +43,8 @@ async function page(b, ctx) {
   let m = await p.locator('#list').innerText();
   ok('this week = +90 (won bet) - 30 (loss entered); the open parlay is not counted yet', /\+60\.00\s*this week/.test(m) && /1 bet not decided yet/.test(m), m.slice(0, 300).replace(/\n/g, ' | '));
   ok('validation: missing stake is refused', await (async () => { await p.click('[data-mny=addbet]'); await p.click('[data-mny=savebet]'); const e = await p.locator('#m-err').innerText(); await p.click('[data-mny=cancel]'); return /stake/.test(e); })());
-  // last week entry
-  await p.click('[data-mny=addpl]'); await p.fill('#m-amt', '200'); await p.fill('#m-date', ymd(now - 8*86400e3)); await p.click('[data-mny=savepl]'); await p.waitForTimeout(200);
+  // last week entry (7 days back is always last week; 8 days back on a Monday is the week before)
+  await p.click('[data-mny=addpl]'); await p.fill('#m-amt', '200'); await p.fill('#m-date', ymd(now - 7*86400e3)); await p.click('[data-mny=savepl]'); await p.waitForTimeout(200);
   m = await p.locator('#list').innerText();
   ok('a profit entered for last week lands in last week and all time', /\+200\.00\s*last week/.test(m) && /\+260\.00\s*all time/.test(m), m.slice(0, 200).replace(/\n/g, ' | '));
   ok('week by week table has two weeks', (await p.locator('.wrow').count()) === 2);
