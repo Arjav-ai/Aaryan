@@ -18,10 +18,11 @@ D.selfcorrect = { pts: { w_min: 0.15, w_rate: 0.025, gain: 0.008, n: 8000, on: t
   const card = p.locator('article.card[data-key]').filter({ hasText: 'Points' }).first();
   const t = await card.innerText();
   ok('adjusted player shows a Form +8% badge', /Form \+8%/.test(t), t.slice(0, 200).replace(/\n/g, ' | '));
-  const det = await card.locator('details').innerText().catch(() => '');
-  await card.locator('details summary').click().catch(() => {}); await p.waitForTimeout(200);
-  const t2 = await card.innerText();
-  ok('the reason is spelled out', /raised 8% because he played more minutes than usual last game/.test(t2), t2.slice(-400).replace(/\n/g, ' | '));
+  // the reason sits in the "Why this pick?" panel (it replaced the old Details fold)
+  await card.locator('.whybtn').click(); await p.waitForSelector('#why:not([hidden])');
+  const t2 = await p.locator('#whyb').innerText();
+  ok('the reason is spelled out in the Why panel', /Form \+8%:.*played more minutes than usual last game/.test(t2), t2.slice(0, 400).replace(/\n/g, ' | '));
+  await p.keyboard.press('Escape');
   const others = await p.evaluate(() => [...document.querySelectorAll('article.card[data-key]')].length);
   await p.fill('#q', ''); await p.waitForTimeout(900);
   const withBadge = await p.evaluate(() => [...document.querySelectorAll('article.card[data-key]')].filter(c => [...c.querySelectorAll('.badge')].some(b => /^Form /.test(b.textContent))).map(c => c.querySelector('.name').textContent));

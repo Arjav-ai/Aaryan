@@ -11,8 +11,9 @@ import numpy as np
 import pandas as pd
 
 from . import espn
+from . import evidence as EV
 from .model import fit_calibrated
-from .soccer_ingest import CUPS as CUP_COMPS, LEAGUES as COMPETITIONS, is_neutral
+from .soccer_ingest import CUPS as CUP_COMPS, LEAGUES as COMPETITIONS, RATINGS_ONLY, is_neutral
 from .soccer_model import DOMESTIC_CUPS, TeamModel, load_matches
 from .soccer_outrights import CUPS, LEAGUES as DOMESTIC, simulate, simulate_cup
 from .soccer_props import FEATURES, LABELS, LINES, REQUIRED, STATS, add_features, load_player_games, regulars
@@ -79,6 +80,18 @@ def main():
         kept.append(g)
     games = kept
 
+    # ---- evidence for the "Why this pick?" panel: each team's last five results (all competitions) and the last meetings ----
+    comp_name = {**COMPETITIONS, **RATINGS_ONLY}
+    tg = pd.DataFrame({"date": matches["date"], "home": matches["home_id"], "away": matches["away_id"],
+                       "home_name": matches["home"], "away_name": matches["away"],
+                       "hs": matches["home_goals"], "as_": matches["away_goals"],
+                       # cup ties that went to extra time are stored at their 90-minute score (what bets settle on): say so
+                       "comp": matches["league"].map(comp_name).fillna("") + np.where(matches["extra"].notna() & (matches["extra"] != ""), " (score after 90 min)", ""),
+                       "neutral": matches["neutral"].fillna(0).astype(int) if "neutral" in matches else 0}).sort_values("date")
+    for g in games:
+        g["form"] = {"home": EV.team_form(tg, g["home_id"]), "away": EV.team_form(tg, g["away_id"])}
+        g["h2h"] = EV.meetings(tg, g["home_id"], g["away_id"])
+
     # ---- player props (given the player plays) ----
     hist = load_player_games()
     by_team = {}
@@ -117,6 +130,7 @@ def main():
         # each candidate's last five results, looked up once (a per-player filter on the whole history was the slow part)
         sub = hist[hist.player_id.isin(set(cand.player_id))].sort_values("date", kind="stable")
         last5 = {k: v[stat].tail(5).astype(int).tolist() for k, v in sub.groupby("player_id", sort=False)}
+        byp = {k: v for k, v in sub.groupby("player_id", sort=False)}
         for _, r in cand.iterrows():
             key = (r["_gid"], r.player_id)
             p = players.setdefault(key, {"name": r.player, "team": r.team, "home": bool(r.is_home), "game": r["_gid"],
@@ -124,6 +138,8 @@ def main():
                                          "tag": f"Started {int(round(r.start_rate10 * 10))} of last 10", "stats": {}})
             recent = last5.get(r.player_id, [])
             p["stats"][stat] = {"mu": round(float(r.mu), 3), "alpha": round(float(model.alpha), 4), "avg10": round(float(r.stat_avg10), 2), "last5": recent}
+            if r.player_id in byp:   # plain history for the "Why this pick?" panel
+                p["stats"][stat].update(EV.player_stat(byp[r.player_id], stat, EV.season_start(), lambda d, o=r.opp_id: d.opp_id == o, nd=2))
         print(f"{stat}: {len(cand)} players, alpha={model.alpha:.3f}")
 
     # ---- outrights ----

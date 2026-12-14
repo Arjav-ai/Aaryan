@@ -19,6 +19,7 @@ from .nba_game_model import SD_MARGIN, SD_TOTAL, GameModel, add_rest, load_games
 from .features import (ABSENCE_WINDOW, FEATURES, ROTATION_MINUTES, absence_numbers, add_features,
                        load_player_games, rotation_snapshot)
 from . import selfcorrect as SC
+from . import evidence as EV
 from .model import STATS, fit_calibrated
 
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
@@ -134,6 +135,13 @@ def main():
 
     players = {}
     learned = {}
+    since = hist[hist.season == hist.season.max()].date.min()      # this season's first game
+    # each team's last five results and the last meetings of the two teams (regular season and playoffs)
+    tg = load_games(regular_season_only=False).rename(columns={"home_pts": "hs", "away_pts": "as_"})
+    tg = tg.assign(home_name=tg.home.map(names).fillna(tg.home), away_name=tg.away.map(names).fillna(tg.away)).sort_values("date")
+    for g in games:
+        g["form"] = {"home": EV.team_form(tg, g["home"]), "away": EV.team_form(tg, g["away"])}
+        g["h2h"] = EV.meetings(tg, g["home"], g["away"])
     for stat in STATS:
         full = pd.concat([hist, upc], ignore_index=True)
         feats = add_features(full, stat)
@@ -164,6 +172,7 @@ def main():
         # each candidate's last five results, looked up once (a per-player filter on the whole history was the slow part)
         sub = hist[hist.player.isin(set(cand.player))].sort_values("date", kind="stable")
         last5 = {k: v[stat].tail(5).astype(int).tolist() for k, v in sub.groupby("player", sort=False)}
+        byp = {k: v for k, v in sub.groupby("player", sort=False)}
         for _, r in cand.iterrows():
             key = (r["_gid"], r.player)
             p = players.setdefault(key, {
@@ -172,6 +181,8 @@ def main():
             recent = last5.get(r.player, [])
             p["stats"][stat] = {"mu": round(float(r.mu), 2), "alpha": round(float(model.alpha), 4),
                                 "avg10": round(float(r.stat_avg10), 1), "last5": recent}
+            if r.player in byp:      # evidence for the "Why this pick?" panel: plain history, not model output
+                p["stats"][stat].update(EV.player_stat(byp[r.player], stat, since, lambda d, o=r.opp: d.opp == o))
             if r.player in forms:
                 p["stats"][stat]["form"] = forms[r.player]      # [percent, why] from the self-correction
         print(f"{stat}: {len(cand)} players, spread alpha={model.alpha:.3f}, self-correction {learned[stat]}")

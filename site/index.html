@@ -1,5 +1,5 @@
 <title>PropFinder</title>
-<meta name="claude:search" content="PropFinder by Clarith AI Labs: a sports betting helper for NBA, NFL, college football, tennis and football. Browse matches and player props with model chances, fair odds and edges, type your bookmaker's line and odds for a verdict, and track bets and weekly profit. Indigo sportsbook-style app with match tiles, win-chance bars and a market board.">
+<meta name="claude:search" content="PropFinder by Clarith AI Labs: a sports betting helper for NBA, NFL, college football, tennis and football. Browse matches and player props with model chances, fair odds and edges, type your bookmaker's line and odds for a verdict, open a Why panel with recent games, form and head-to-head behind each pick, and track bets and weekly profit. Indigo sportsbook-style app with match tiles, win-chance bars and a market board.">
 <link rel="artifact-thumbnail" href="brand/thumb.png">
 <link rel="apple-touch-icon" href="brand/logo-180.png">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -486,6 +486,77 @@ html.vt-back::view-transition-new(root){animation-name:vt-in-back}
 @keyframes vt-fade-in{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
 @media (prefers-reduced-motion:reduce){#list[data-anim] > *,#list[data-anim] .prow,.pbar i,.verdict,.pill.good,.pill.bad,.rring,.rlive,.rbar i,.rbar i::after,.rhead,.rchev i,.rflood::before,.rsteps li.on span,.rsteps li.flash span{animation:none!important}.rbar i{transition:none}}
+
+/* ---- "Why this pick?" panel: bottom sheet on phones, centred card on wider screens ---- */
+.whybtn{border:1px solid var(--line);background:var(--surface);color:var(--brand,#3b2bb5);font:600 12.5px/1 Inter,system-ui,sans-serif;padding:7px 11px;border-radius:99px;cursor:pointer;white-space:nowrap;min-height:34px}
+.whybtn:hover{border-color:currentColor}
+.whybtn:focus-visible,.whyx:focus-visible{outline:2px solid var(--brand,#3b2bb5);outline-offset:2px}
+.mk-tw{display:flex;align-items:center;gap:8px;min-width:0}
+.mk-tw .whybtn{padding:4px 10px;min-height:34px;font-size:12px;vertical-align:middle}
+.srl5 .whybtn{margin-left:auto}
+.wact{display:flex;justify-content:flex-start;margin-top:10px;min-width:0}
+.wact .whybtn{white-space:normal;text-align:left;max-width:100%}
+.why{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center}
+.why[hidden]{display:none}
+.whybg{position:absolute;inset:0;border:0;background:rgba(10,12,24,.55);cursor:pointer;animation:wfade .2s ease both}
+.whysheet{position:relative;width:100%;max-width:640px;max-height:88vh;max-height:88dvh;background:var(--surface);color:var(--ink);border-radius:20px 20px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.25);display:flex;flex-direction:column;animation:wup .28s cubic-bezier(.2,.8,.2,1) both;padding-bottom:env(safe-area-inset-bottom,0px)}
+.whysheet::before{content:"";display:block;width:40px;height:4px;border-radius:4px;background:var(--line);margin:8px auto 0}
+.whyx{position:absolute;top:10px;right:12px;width:36px;height:36px;border-radius:50%;border:0;background:var(--bg);color:var(--ink);font-size:22px;line-height:1;cursor:pointer;z-index:2}
+.whyb{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:8px max(16px,4vw) 22px}
+html.whyopen,html.whyopen body{overflow:hidden}
+@media(min-width:720px){.why{align-items:center}.whysheet{border-radius:20px;max-height:86vh}.whysheet::before{display:none}}
+@keyframes wup{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+@keyframes wfade{from{opacity:0}to{opacity:1}}
+.whead{display:flex;align-items:center;gap:12px;padding:10px 44px 6px 0}
+.whead>div:nth-child(2),.whead>div:first-child:not(.wbig){min-width:0;flex:1}
+.wt{font:700 19px/1.2 "Space Grotesk",Inter,system-ui,sans-serif;letter-spacing:-.01em}
+.wbig{margin-left:auto;text-align:right;flex:none}
+.wbig b{display:block;font:700 30px/1 "Space Grotesk",Inter,system-ui,sans-serif;color:var(--brand,#3b2bb5)}
+.wbig span{font-size:12.5px;color:var(--muted)}
+.wsum{font-size:15.5px;line-height:1.5;margin:8px 0 4px}
+.whyb section{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
+.whyb h4{margin:0 0 8px;font:600 13.5px/1.3 Inter,system-ui,sans-serif;color:var(--ink)}
+.whyb p{margin:6px 0;font-size:14px;line-height:1.5}
+.wbars{position:relative;display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;height:130px;align-items:end;padding-top:16px}
+.wbar{display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;height:100%;min-width:0}
+.wbar i{display:block;border-radius:5px 5px 2px 2px;background:var(--line)}
+.wbar b{font-size:11.5px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums;margin-bottom:3px}
+.wbar.hit i{background:var(--good)} .wbar.miss i{background:var(--bad);opacity:.75}
+.wline{position:absolute;left:0;right:0;border-top:2px dashed var(--ink);opacity:.55;pointer-events:none;height:0}
+.wline span{position:absolute;right:0;top:-18px;font:600 11px/1 Inter,sans-serif;background:var(--surface);padding:1px 4px;border-radius:4px}
+.wax{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px}
+.wtab{display:grid;gap:0}
+.wrow{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.wrow:last-child{border-bottom:0}
+.wrow span{color:var(--muted);min-width:0}
+.wrow b{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.wrow small{color:var(--muted);font-weight:400}
+.wrow em{font-style:normal;font-size:11px;font-weight:600;color:var(--brand,#3b2bb5);background:var(--accent-soft,rgba(59,43,181,.1));padding:1px 6px;border-radius:99px;margin-left:4px}
+.wrow.key b{font-size:16px;color:var(--brand,#3b2bb5)}
+.wrow.now{background:var(--accent-soft,rgba(59,43,181,.06));margin:0 -8px;padding:7px 8px;border-radius:8px}
+.wlist{margin:0;padding-left:18px;font-size:14px;line-height:1.5}
+.wlist li{margin:4px 0}
+.wlad{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px}
+.wl{border:1px solid var(--line);border-radius:10px;padding:7px 8px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.wl span{font-size:12px;color:var(--muted)} .wl b{font-size:17px;font-variant-numeric:tabular-nums} .wl small{font-size:11px;color:var(--muted)}
+.wl.on{border-color:var(--brand,#3b2bb5);background:var(--accent-soft,rgba(59,43,181,.06))}
+.wcmp{display:grid;font-size:14px}
+.wch,.wcr{display:grid;grid-template-columns:minmax(0,1fr) 64px 92px;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);align-items:center}
+.wch{font-size:12px;color:var(--muted);padding-top:0}
+.wch span:not(:first-child),.wcr span:last-child,.wcr b{text-align:right;font-variant-numeric:tabular-nums}
+.wcr b{color:var(--brand,#3b2bb5)} .wcr small{color:var(--muted)}
+.wtwo{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media(min-width:560px){.wtwo{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.wsub{display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px}
+.wform{display:grid;gap:4px;margin-top:4px}
+.wf{display:flex;align-items:center;gap:8px;font-size:13.5px;min-width:0}
+.wf b{font-variant-numeric:tabular-nums;min-width:40px}
+.wfo{min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.wfo small{color:var(--muted);font-size:11.5px}
+.wr{flex:none;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;font:700 11.5px/1 Inter,sans-serif;color:#fff}
+.wr.W{background:var(--good)} .wr.D{background:var(--muted)} .wr.L{background:var(--bad)}
+.wfoot{margin-top:16px!important;font-size:12.5px!important}
+@media (prefers-reduced-motion:reduce){.whysheet,.whybg{animation:none}}
 </style>
 
 <div class="wrap">
@@ -539,6 +610,7 @@ html.vt-back::view-transition-new(root){animation-name:vt-in-back}
     <ul id="about-list"></ul>
   </details>
 </div>
+<div id="why" class="why" hidden role="dialog" aria-modal="true" aria-labelledby="whyt"><button type="button" class="whybg" data-whyclose="1" tabindex="-1" aria-label="Close"></button><div class="whysheet"><button type="button" class="whyx" data-whyclose="1" aria-label="Close">&times;</button><div id="whyb" class="whyb"></div></div></div>
 <div id="slipbar" class="slipbar" hidden></div>
 <nav class="dock" aria-label="Sections"><div class="dock-in"><div id="tabs" role="tablist" aria-label="Sections"></div><button class="dockbtn" id="livebtn" type="button" aria-pressed="false">Live</button></div></nav>
 
@@ -764,7 +836,7 @@ html.vt-back::view-transition-new(root){animation-name:vt-in-back}
       '<div class="inputs3"><label class="field"><span>Line offered</span><input data-field="line" type="number" inputmode="decimal" step="0.5" min="0" value="'+e.line+'"></label>'+oddsBoxes(r,e,false)+'</div>'+
       '<div class="res">'+resHTML(r,e)+'</div><div class="oth">'+othHTML(r,false)+'</div>'+verdictBox(r,false)+
       '<div class="l5">'+l5HTML(r,e)+'</div>'+
-      '<details><summary>Details</summary>'+notes+'</details></article>';
+      '<div class="wact">'+whyBtn('p|0|'+r.base,'Why this pick?')+'</div></article>';
   }
   function sresHTML(r,e){
     var h='<span class="pill">'+fmtPct(e)+' '+(S.side==='over'?'over':'under')+' '+fmtLine(e.line)+'</span><span class="pill">Break-even '+fmtOdds(e.be)+'</span>';
@@ -782,7 +854,7 @@ html.vt-back::view-transition-new(root){animation-name:vt-in-back}
     return '<div class="srow" data-key="'+esc(stateKey(r))+'" data-base="'+esc(r.base)+'"><div class="spred"><span class="slabel">'+esc(r.unit)+esc(calTag(r))+'</span><b>'+r.mu.toFixed(r.mu<1?2:1)+'</b><span class="range">likely '+lo+'\u2013'+hi+'</span></div>'+
       '<label class="field"><span>Line</span><input data-field="line" type="number" inputmode="decimal" step="0.5" min="0" value="'+e.line+'"></label>'+
       oddsBoxes(r,e,true)+
-      '<div class="sres">'+sresHTML(r,e)+'</div><div class="oth">'+othHTML(r,true)+'</div>'+verdictBox(r,true)+'<div class="l5 srl5">'+l5HTML(r,e)+'</div></div>';
+      '<div class="sres">'+sresHTML(r,e)+'</div><div class="oth">'+othHTML(r,true)+'</div>'+verdictBox(r,true)+'<div class="l5 srl5">'+l5HTML(r,e)+whyBtn('p|1|'+r.base)+'</div></div>';
   }
   /* ---------- match props grouped by market: one section per prop, every player in it ---------- */
   function pmRowHTML(r){
@@ -793,7 +865,7 @@ html.vt-back::view-transition-new(root){animation-name:vt-in-back}
       '<div class="spred"><span class="slabel">'+esc(r.unit)+esc(calTag(r))+'</span><b>'+r.mu.toFixed(r.mu<1?2:1)+'</b><span class="range">likely '+lo+'\u2013'+hi+'</span></div>'+
       '<label class="field"><span>Line</span><input data-field="line" type="number" inputmode="decimal" step="0.5" min="0" value="'+e.line+'"></label>'+
       oddsBoxes(r,e,true)+
-      '<div class="sres">'+sresHTML(r,e)+'</div><div class="oth">'+othHTML(r,true)+'</div>'+verdictBox(r,true)+'<div class="l5 srl5">'+l5HTML(r,e)+'</div></div>';
+      '<div class="sres">'+sresHTML(r,e)+'</div><div class="oth">'+othHTML(r,true)+'</div>'+verdictBox(r,true)+'<div class="l5 srl5">'+l5HTML(r,e)+whyBtn('p|1|'+r.base)+'</div></div>';
   }
   function marketsHTML(m,all){
     var stats=cur.STATS.filter(function(s){return all.some(function(p){return p.stats[s]})});
@@ -940,7 +1012,7 @@ html.vt-back::view-transition-new(root){animation-name:vt-in-back}
   function mkw(k,d){var mk=SPORTS[S.sport].mk;return (mk&&mk[k])||d}
   function marketHTML(m,kind,title,sels){
     var line=hasLine(kind)?'<label class="field"><span>'+({hcp:'Home line',tot:'Goals line',thg:'Goals line',tag:'Goals line',spr:mkw('spl','Home spread'),ptot:mkw('line','Points line')}[kind])+'</span><input data-field="mline" type="number" inputmode="decimal" step="0.5" value="'+mLine(m,kind)+'"></label>':'';
-    return '<div class="mk" data-key="ML|'+esc(m.id)+'|'+kind+'" data-mid="'+esc(m.id)+'" data-kind="'+kind+'"><div class="mk-head"><div class="mk-title">'+title+'</div>'+line+'</div><div class="opts'+(sels.length===3?' o3':'')+'">'+
+    return '<div class="mk" data-key="ML|'+esc(m.id)+'|'+kind+'" data-mid="'+esc(m.id)+'" data-kind="'+kind+'"><div class="mk-head"><div class="mk-tw"><div class="mk-title">'+title+'</div>'+whyBtn('m|'+m.id+'|'+kind)+'</div>'+line+'</div><div class="opts'+(sels.length===3?' o3':'')+'">'+
       sels.map(function(s){return optHTML(m,kind,s)}).join('')+'</div></div>';
   }
   function tn(m,side){return m[side+'_name']||m[side]}                       // team display name
@@ -1104,6 +1176,7 @@ html.vt-back::view-transition-new(root){animation-name:vt-in-back}
       '<article class="card dcard" style="view-transition-name:mhero"><div class="dhead">'+order(m).map(function(sd,i){return (i?'<div class="dvs">'+(isVs(m)?'v':'at')+'</div>':'')+'<div class="dteam">'+vtName(crest(cid(m,sd),tn(m,sd),56),'cr-'+sd)+'<span>'+esc(tn(m,sd))+'</span></div>'}).join('')+'</div>'+
       '<div class="meta dmeta">'+esc(m.league_name||(SPORTS[S.sport].lname||'NBA'))+' \u00b7 '+esc(dayLabel(m))+' '+esc(timeLabel(m))+xg+(m.neutral?' \u00b7 neutral ground, no home advantage':'')+'</div>'+
       (m.rough?'<div class="verdict warn">'+esc(m.rough)+'</div>':'')+
+      ((m.grid||m.nba)?'<div class="wact">'+whyBtn('m|'+m.id+'|'+(m.grid?'1x2':'ml'),'Why these chances?')+'</div>':'')+
       (m.cup&&!m.rough?'<div class="meta dmeta">Cup match: chances are for the 90 minutes (what match bets settle on). Managers often rest players in cups, so check the line-ups before player bets.</div>':'')+
       (bets&&!tennis?'<div class="seg" role="group" aria-label="View"><button data-mv="props" aria-pressed="'+(S.mview==='props')+'">Player props</button><button data-mv="bets" aria-pressed="'+(S.mview==='bets')+'">'+(football?'Match bets':'Game bets')+'</button></div>':'')+'</article>';
     if(bets&&S.mview==='bets'&&!football){
@@ -1190,7 +1263,7 @@ html.vt-back::view-transition-new(root){animation-name:vt-in-back}
         sp[1].forEach(function(sel){
           var odds=bookOdds(m,sp[0],sel,line); if(!odds)return;
           var pr=gameProb(m,sp[0],sel,line), x=money(pr.win,pr.push,odds);
-          out.push({ev:x.ev,x:x,m:m,label:mLabel(m,sp[0],sel,line),odds:odds});
+          out.push({ev:x.ev,x:x,m:m,kind:sp[0],label:mLabel(m,sp[0],sel,line),odds:odds});
         });
       });
     });
@@ -1204,7 +1277,7 @@ html.vt-back::view-transition-new(root){animation-name:vt-in-back}
     if(!top.length)return h+'<div class="empty" style="padding:14px 0">No game bet beats DraftKings\' price right now.</div>';
     return h+top.map(function(g){
       return '<article class="card"><div class="head"><div class="who"><div class="name">'+esc(g.label)+'</div><div class="meta">'+esc(gname(g.m))+' \u00b7 '+esc(when(g.m))+'</div></div><div class="pct">'+(g.x.capped?'90%+':Math.round(g.x.win*100)+'%')+'<small>chance</small></div></div>'+
-        '<div class="res"><span class="pill">DraftKings '+fmtOdds(g.odds)+'</span><span class="pill">Break-even '+fmtOdds(g.x.be)+'</span>'+edgePill(g.ev)+(g.ev>=0.15?'<span class="pill" style="background:var(--warn-soft);color:var(--warn)">Large gap: check why</span>':'')+'</div></article>';
+        '<div class="res"><span class="pill">DraftKings '+fmtOdds(g.odds)+'</span><span class="pill">Break-even '+fmtOdds(g.x.be)+'</span>'+edgePill(g.ev)+(g.ev>=0.15?'<span class="pill" style="background:var(--warn-soft);color:var(--warn)">Large gap: check why</span>':'')+'</div><div class="wact">'+whyBtn('m|'+g.m.id+'|'+g.kind,'Why this pick?')+'</div></article>';
     }).join('');
   }
   function counts(){
@@ -1433,11 +1506,163 @@ html.vt-back::view-transition-new(root){animation-name:vt-in-back}
   function fin(b,out,note){return{s:out,note:note,profit:out==='won'?b.od-1:(out==='lost'?-1:0)}}
   function units(x){return (x>=0?'+':'\u2212')+Math.abs(x).toFixed(2)}
   var BUCKETS=[[0,.3,'under 30%'],[.3,.45,'30\u201345%'],[.45,.6,'45\u201360%'],[.6,.75,'60\u201375%'],[.75,1.01,'75%+']];
+  /* ---------- "Why this pick?": the evidence behind a chance, in one panel. History (last 10 games, this season, home/away,
+     against tonight's opponent, team form, past meetings) comes straight from the results; the chance itself comes from the
+     model, which also weighs minutes, opponent strength and more. The live record (scorecard.json) says how the model has done. ---------- */
+  var WHYKEY=null, WHYFROM=null;
+  function whyBtn(key,label){return '<button type="button" class="whybtn" data-why="'+esc(key)+'" aria-haspopup="dialog">'+esc(label||'Why?')+'</button>'}
+  function surname(n){var a=String(n).split(' ');return a.length>1?a.slice(1).join(' '):n}
+  function avgOf(a){return a&&a.length?a.reduce(function(x,y){return x+y},0)/a.length:null}
+  function f1(x,nd){if(x==null)return '\u2013';if(nd==null)nd=Math.abs(x)<1?2:1;return String(+x.toFixed(nd))}
+  function hitsOf(vals,line,side){var h=0;vals.forEach(function(v){if(side==='over'?v>line:v<line)h++});return h}
+  function wrow(k,v,cls){return '<div class="wrow'+(cls?' '+cls:'')+'"><span>'+k+'</span><b>'+v+'</b></div>'}
+  function scStat(unit){var s=SC&&SC.sports&&SC.sports[S.sport];var st=s&&s.props&&s.props.stats;if(!st)return null;for(var i=0;i<st.length;i++)if(st[i].stat===unit)return st[i];return null}
+  function whyRecHTML(kind,unit){
+    var s=SC&&SC.sports&&SC.sports[S.sport];
+    if(!s)return '<p class="meta">'+(SCSTATE==='failed'?'The live record could not be loaded.':'Loading the live record\u2026')+'</p>';
+    var h='';
+    if(kind==='prop'){
+      var x=scStat(unit);
+      if(x)h+='<p>Since '+esc(SC.since)+' the page has logged <b>'+x.n.toLocaleString()+'</b> '+esc(s.name)+' '+esc(unit.toLowerCase())+' predictions and checked them against what happened. On average it expected <b>'+f1(x.expected,2)+'</b>; players got <b>'+f1(x.actual,2)+'</b>. It said "over" '+Math.round(x.said_over*100)+'% of the time; it happened '+Math.round(x.happened_over*100)+'%.</p>';
+      else h+='<p>Not enough settled '+esc(unit.toLowerCase())+' predictions yet to report a live record.</p>';
+    }else if(s.games&&s.games.n){
+      h+='<p>Since '+esc(SC.since)+' the model picked the winner in <b>'+Math.round(s.games.winner_right*100)+'%</b> of '+s.games.n+' settled '+esc(s.name)+' '+nouns()+'.</p>';
+    }
+    if(s.tested&&s.tested.length)h+='<p class="meta">Tested on past games before going live: '+esc(s.tested[kind==='prop'?Math.min(1,s.tested.length-1):0])+'</p>';
+    return h;
+  }
+  function barsHTML(vals,line,side,mu){
+    if(!vals||!vals.length)return '';
+    var top=Math.max.apply(null,vals.concat([line*1.25,mu*1.25,1]));
+    var lp=Math.min(100,line/top*100);
+    return '<div class="wbars" role="img" aria-label="Last '+vals.length+' games, oldest first: '+vals.join(', ')+'. Line '+fmtLine(line)+'.">'+
+      '<i class="wline" style="bottom:'+lp.toFixed(1)+'%"><span>'+fmtLine(line)+'</span></i>'+
+      vals.map(function(v){var c=v===line?'':(side==='over'?(v>line?'hit':'miss'):(v<line?'hit':'miss'));return '<div class="wbar '+c+'"><b>'+v+'</b><i style="height:'+Math.max(2,v/top*100).toFixed(1)+'%"></i></div>'}).join('')+
+      '</div><div class="wax"><span>oldest</span><span>latest</span></div>';
+  }
+  function propWhyHTML(r,typ){
+    var p=r.p, g=cur.GAMES[p.game], x=p.stats[r.stat]||{}, e=evalRow(r,typ), side=e.side, line=e.line;
+    var l10=x.l10||r.last5||[], sideW=side==='over'?'over':'under', who=esc(surname(p.name)), unit=r.unit.toLowerCase();
+    var diff=r.mu-line, h10=hitsOf(l10,line,side), l5=l10.slice(-5), h5=hitsOf(l5,line,side);
+    var ssn=x.ssn, ha=x.ha, vs=x.vs, fm=x.form, cst=calOf(r.stat);
+    // the short answer, in words
+    var s='The model expects <b>'+f1(r.mu,2)+'</b> '+esc(unit)+', '+(Math.abs(diff)<0.05?'right on':f1(Math.abs(diff),1)+' '+(diff>0?'above':'below'))+' the line of '+fmtLine(line)+'. ';
+    if(l10.length)s+=who+' went '+sideW+' '+fmtLine(line)+' in <b>'+h10+' of the last '+l10.length+'</b> games'+(l5.length===5&&l10.length>5?' ('+h5+' of the last 5)':'')+'. ';
+    if(ssn&&ssn[0]!=null)s+='This season: <b>'+f1(ssn[0])+'</b> a game over '+ssn[1]+' games.';
+    var h='<div class="whead">'+avatar(p,48)+'<div><div class="wt" id="whyt">'+esc(p.name)+'</div><div class="meta">'+esc(r.unit)+' \u00b7 '+esc(p.team)+(p.home?' vs ':' at ')+esc(p.opp)+(g?' \u00b7 '+esc(when(g)):'')+'</div></div>'+
+      '<div class="wbig"><b>'+fmtPct(e)+'</b><span>'+cap(sideW)+' '+fmtLine(line)+'</span></div></div>';
+    h+='<p class="wsum">'+s+'</p>';
+    if(l10.length)h+='<section><h4>Last '+l10.length+' games against this line</h4>'+barsHTML(l10,line,side,r.mu)+'</section>';
+    var rows='';
+    rows+=wrow('Model expects',f1(r.mu,2),'key');
+    if(l10.length)rows+=wrow('Average, last '+l10.length+' games',f1(avgOf(l10)));
+    if(ssn&&ssn[0]!=null)rows+=wrow('This season',f1(ssn[0])+' <small>('+ssn[1]+' games)</small>');
+    if(ha){
+      if(ha[1])rows+=wrow('At home this season'+(p.home?' <em>tonight</em>':''),f1(ha[0])+' <small>('+ha[1]+')</small>',p.home?'now':'');
+      if(ha[3])rows+=wrow('Away this season'+(!p.home?' <em>tonight</em>':''),f1(ha[2])+' <small>('+ha[3]+')</small>',!p.home?'now':'');
+    }
+    if(vs&&vs.length)rows+=wrow('Against '+esc(p.opp)+' <small>(last '+vs.length+')</small>',vs.join(', ')+' <small>avg '+f1(avgOf(vs))+'</small>');
+    else rows+=wrow('Against '+esc(p.opp),'<small>no recent games</small>');
+    if(p.minutes)rows+=wrow('Minutes, last 10 games','about '+Math.round(p.minutes));
+    else if(p.tag)rows+=wrow('Role',esc(p.tag));
+    h+='<section><h4>The numbers</h4><div class="wtab">'+rows+'</div></section>';
+    // what moved the number
+    var adj='';
+    if(fm)adj+='<li><b>Form '+(fm[0]>0?'+':'\u2212')+Math.abs(fm[0])+'%:</b> '+who+' '+esc(fm[1])+'. Tested on past games, this kind of miss tends to carry into the next game.</li>';
+    if(cst&&cst.status==='adjusted')adj+='<li><b>Adjusted using past results:</b> on '+cst.n+' logged '+esc(unit)+' predictions the model said over '+Math.round(cst.said*100)+'% and it happened '+Math.round(cst.happened*100)+'%, so these chances are shifted to match.</li>';
+    else if(cst&&cst.status==='weak')adj+='<li><b>Weak market for the model:</b> on '+cst.n+' logged '+esc(unit)+' predictions it did no better than a plain average.</li>';
+    if(p.status)adj+='<li><b>'+esc(p.status)+':</b> '+esc(p.note||'on the injury report')+'</li>';
+    if(p.teammates_out&&p.teammates_out.length)adj+='<li><b>Teammates out:</b> '+p.teammates_out.map(esc).join(', ')+'. Not priced in; it often raises the others\' numbers.</li>';
+    if(adj)h+='<section><h4>What moved the number</h4><ul class="wlist">'+adj+'</ul></section>';
+    // chance at nearby lines
+    var lad='', base=Math.floor(line);
+    for(var k=base-2;k<=base+2;k++){var L=k+0.5;if(L<0.5)continue;var pw=propWin(r,L,side).win;lad+='<div class="wl'+(L===line?' on':'')+'"><span>'+cap(sideW)+' '+fmtLine(L)+'</span><b>'+(pw>CAP?'90%+':pw<0.005?'<1%':Math.round(pw*100)+'%')+'</b><small>fair odds '+(pw>0.01?fmtOdds(1/Math.min(pw,CAP)):'\u2013')+'</small></div>';}
+    h+='<section><h4>Chance at other lines</h4><div class="wlad">'+lad+'</div><p class="meta">8 games in 10 should land between '+qtile(r.d,0.1)+' and '+qtile(r.d,0.9)+'.</p></section>';
+    // price
+    var pr;
+    if(e.odds)pr='At <b>'+fmtOdds(e.odds)+'</b> the bet needs a '+Math.round(100/e.odds)+'% chance to break even. The model gives '+fmtPct(e)+': '+pc(e.ev)+' edge.';
+    else pr='Fair odds for this chance: <b>'+fmtOdds(e.be)+'</b>. A bookmaker price above that is value by the model\'s numbers; below it is not. Type the odds on the card to see the edge.';
+    h+='<section><h4>Price check</h4><p>'+pr+'</p>'+tierNote(S.sport,r.stat)+'</section>';
+    h+='<section><h4>How the model has done</h4>'+whyRecHTML('prop',r.unit)+'</section>';
+    h+='<p class="meta wfoot">The bars and averages are what already happened. The chance comes from the model, which also weighs recent minutes, the opponent and the rest of the line-up. Past games do not guarantee the next one.</p>';
+    return h;
+  }
+  var WSELS={ml:['home','away'],'1x2':['home','draw','away'],hcp:['home','away'],spr:['home','away'],tot:['over','under'],thg:['over','under'],tag:['over','under'],ptot:['over','under'],btts:['yes','no'],tsets:['over','under'],wset:['home','away']};
+  var WNAME={ml:'Winner','1x2':'Result',hcp:'Handicap',spr:'Spread',tot:'Total goals',thg:'Home goals',tag:'Away goals',ptot:'Total points',btts:'Both teams to score',tsets:'Total sets',wset:'To win a set'};
+  function formHTML(m,side){
+    var f=m.form&&m.form[side]; if(!f||!f.length)return '<p class="meta">No recent results in the data.</p>';
+    var tennis=!!SPORTS[S.sport].mk, w=0,d=0,l=0,sf=0,sa=0;
+    var rows=f.slice().reverse().map(function(x){var res=x[3]>x[4]?'W':(x[3]<x[4]?'L':'D');if(res==='W')w++;else if(res==='L')l++;else d++;sf+=x[3];sa+=x[4];
+      return '<div class="wf"><span class="wr '+res+'">'+res+'</span><b>'+x[3]+'\u2013'+x[4]+'</b><span class="wfo">'+(tennis||x[2]==='N'?'':(x[2]==='H'?'vs ':'at '))+esc(x[1])+'<small>'+esc(x[5]?x[5]+' \u00b7 ':'')+esc(x[0].slice(5).replace('-','/'))+'</small></span></div>'}).join('');
+    var unit=m.grid?'goals':(tennis?'sets':'points');
+    return '<p class="meta">Last '+f.length+': won '+w+(m.grid?', drew '+d:'')+', lost '+l+' \u00b7 '+unit+' for '+sf+', against '+sa+(m.grid?' (avg total '+f1((sf+sa)/f.length,1)+' a match)':'')+'</p><div class="wform">'+rows+'</div>';
+  }
+  function gameWhyHTML(m,kind){
+    var tennis=!!SPORTS[S.sport].mk, bk=bookFor(m), sels=WSELS[kind]||[];
+    var line=hasLine(kind)?mLine(m,kind):null;
+    var h='<div class="whead"><div><div class="wt" id="whyt">'+esc(tn(m,order(m)[0]))+' '+(isVs(m)?'v':'at')+' '+esc(tn(m,order(m)[1]))+'</div><div class="meta">'+esc(m.league_name||(SPORTS[S.sport].lname||'NBA'))+' \u00b7 '+esc(dayLabel(m))+' '+esc(timeLabel(m))+'</div></div></div>';
+    // model against the bookmaker
+    var t='<div class="wcmp"><div class="wch"><span>'+esc(WNAME[kind]||'Market')+(line!=null?' '+fmtLine(line):'')+'</span><span>Model</span><span>'+esc(bk?bk.provider:'Bookmaker')+'</span></div>';
+    var bimp={}, tot=0;
+    sels.forEach(function(sl){var o=bookOdds(m,kind,sl,line);if(o){bimp[sl]=1/o;tot+=1/o;}});
+    sels.forEach(function(sl){
+      var e=mEval(m,kind,sl,line), bi=bimp[sl]&&Object.keys(bimp).length===sels.length?bimp[sl]/tot:null;
+      t+='<div class="wcr"><span>'+esc(mLabel(m,kind,sl,line))+'</span><b>'+fmtPct(e)+'</b><span>'+(bi!=null?Math.round(bi*100)+'%'+' <small>('+fmtOdds(bookOdds(m,kind,sl,line))+')</small>':'\u2013')+'</span></div>';
+    });
+    t+='</div><p class="meta">Bookmaker chances are its odds with its margin taken out. Where the model and the bookmaker disagree by a lot, one of them is missing something: check injuries and line-ups.</p>';
+    h+='<section><h4>Model and bookmaker</h4>'+t+'</section>';
+    // where the model's number comes from
+    var src='';
+    if(m.grid){
+      var cells=[];for(var i=0;i<m.grid.length;i++)for(var j=0;j<m.grid[i].length;j++)cells.push([m.grid[i][j],i,j]);
+      cells.sort(function(a,b){return b[0]-a[0]});
+      src+=wrow('Expected goals',esc(m.home)+' '+m.xg_home.toFixed(2)+' \u00b7 '+esc(m.away)+' '+m.xg_away.toFixed(2),'key');
+      src+=wrow('Most likely scores',cells.slice(0,3).map(function(c){return c[1]+'\u2013'+c[2]+' <small>'+Math.round(c[0]*100)+'%</small>'}).join(', '));
+      if(m.neutral)src+=wrow('Ground','neutral: no home advantage');
+    }else if(tennis){
+      src+=wrow('Ratings (Elo)',esc(m.home)+' '+m.elo_home+' \u00b7 '+esc(m.away)+' '+m.elo_away,'key');
+      src+=wrow('Rating gap',Math.abs(m.elo_home-m.elo_away)+' points to '+esc(m.elo_home>=m.elo_away?m.home:m.away));
+      src+=wrow('Expected games','about '+Math.round(m.nba.mu_total));
+    }else if(m.nba){
+      var nb=m.nba;
+      src+=wrow('Predicted score',esc(tn(m,'away'))+' '+Math.round(nb.mu_away)+' \u00b7 '+esc(tn(m,'home'))+' '+Math.round(nb.mu_home),'key');
+      src+=wrow('Expected margin',esc(tn(m,nb.mu_margin>=0?'home':'away'))+' by '+f1(Math.abs(nb.mu_margin),1));
+      src+=wrow('Expected total',f1(nb.mu_total,1));
+      if(nb.home_b2b||nb.away_b2b)src+=wrow('Back-to-back',(nb.home_b2b?esc(tn(m,'home')):'')+(nb.home_b2b&&nb.away_b2b?' and ':'')+(nb.away_b2b?esc(tn(m,'away')):'')+' played yesterday');
+      if(nb.adj_notes&&nb.adj_notes.length)src+=wrow('Ruled out',nb.adj_notes.map(function(a){return esc(a.player)+' ('+esc(a.team)+', '+(a.pts>0?'+':'')+a.pts+' pts to their margin)'}).join(', '));
+    }
+    h+='<section><h4>Where the model\'s number comes from</h4><div class="wtab">'+src+'</div></section>';
+    // recent form and meetings
+    h+='<section><h4>Recent form</h4><div class="wtwo">'+order(m).map(function(sd){return '<div><div class="wsub">'+crest(cid(m,sd),tn(m,sd),20)+esc(tn(m,sd))+'</div>'+formHTML(m,sd)+'</div>'}).join('')+'</div></section>';
+    if(m.h2h&&m.h2h.length)h+='<section><h4>Last meetings</h4><div class="wform">'+m.h2h.slice().reverse().map(function(x){return '<div class="wf"><b>'+x[3]+'\u2013'+x[4]+'</b><span class="wfo">'+esc(x[1])+' '+(tennis?'v':'vs')+' '+esc(x[2])+'<small>'+esc(x[0])+'</small></span></div>'}).join('')+'</div></section>';
+    else h+='<section><h4>Last meetings</h4><p class="meta">No meetings in the data.</p></section>';
+    h+='<section><h4>How the model has done</h4>'+whyRecHTML('game')+'</section>';
+    h+='<p class="meta wfoot">Form and meetings are what already happened. The model rates every team on all its results, weighting recent ones more, so it can disagree with a short run of form.</p>';
+    return h;
+  }
+  function whyHTML(key){
+    var a=key.split('|');
+    if(a[0]==='p'){var r=cur.ROWMAP[a.slice(2).join('|')];return r?propWhyHTML(r,a[1]==='1'):null;}
+    if(a[0]==='m'){var m=cur.GAMES[a[1]];return m?gameWhyHTML(m,a[2]):null;}
+    return null;
+  }
+  function openWhy(key,from){
+    var html=whyHTML(key); if(html==null)return;
+    WHYKEY=key; WHYFROM=from||null;
+    $('#whyb').innerHTML=html; var w=$('#why'); w.hidden=false; document.documentElement.classList.add('whyopen');
+    $('#whyb').scrollTop=0; var x=w.querySelector('.whyx'); if(x)x.focus({preventScroll:true});
+    if(SCSTATE==='idle')loadScorecard();
+  }
+  function refreshWhy(){if(WHYKEY&&!$('#why').hidden){var h=whyHTML(WHYKEY);if(h!=null)$('#whyb').innerHTML=h;}}
+  function closeWhy(){
+    if(!WHYKEY)return; WHYKEY=null; $('#why').hidden=true; document.documentElement.classList.remove('whyopen');
+    if(WHYFROM&&document.body.contains(WHYFROM))WHYFROM.focus({preventScroll:true}); WHYFROM=null;
+  }
     /* ---------- Model record: frozen predictions marked against real results (scorecard.json) + the walk-forward test headlines ---------- */
   var SC=null, SCSTATE='idle';
   function loadScorecard(){
     if(SCSTATE!=='idle')return; SCSTATE='loading';
-    fetch('scorecard.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(d){SC=d;SCSTATE='done';if(S.view==='record')render();}).catch(function(){SCSTATE='failed';if(S.view==='record')render();});
+    fetch('scorecard.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(d){SC=d;SCSTATE='done';if(S.view==='record')render();refreshWhy();}).catch(function(){SCSTATE='failed';if(S.view==='record')render();refreshWhy();});
   }
   function pc0(x){return Math.round(x*100)+'%'}
   function calTable(rows,head){
@@ -1837,8 +2062,11 @@ html.vt-back::view-transition-new(root){animation-name:vt-in-back}
   var timer=null;
   function later(){clearTimeout(timer);timer=setTimeout(render,700)}
 
+  document.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&WHYKEY)closeWhy();});
   document.addEventListener('click',function(ev){
     var t=ev.target.closest('button'); if(!t)return;
+    if(t.dataset.why){ev.stopPropagation();openWhy(t.dataset.why,t);return;}
+    if(t.dataset.whyclose){closeWhy();return;}
     if(t.id==='plbtn'){S.plshow=!S.plshow;plBtn();return;}      // show / hide this week's P/L in place: no navigation
     if(t.dataset.pmk){S.pmk=t.dataset.pmk;render();var mt=document.querySelector('.mtabs');if(mt){var a=mt.querySelector('[aria-selected=true]');if(a)a.scrollIntoView({block:'nearest',inline:'center'});}return;}
     if(t.dataset.mny){moneyClick(t);return;}

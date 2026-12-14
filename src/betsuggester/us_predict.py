@@ -15,6 +15,7 @@ import pandas as pd
 
 from . import espn
 from . import us_model as M
+from . import evidence as EV
 from .odds import parse as parse_odds
 from .us_ingest import LEAGUES
 
@@ -85,6 +86,15 @@ def main(league: str):
     cand = {}
     for r in p[p.date >= p.team_id.map(cutoff)].itertuples(index=False):
         cand.setdefault(r.team_id, set()).add(r.player_id)
+    # evidence for the "Why this pick?" panel: the same role-filtered games the model uses, with the opponent of each
+    pg = p.merge(g[["game_id", "home_id", "away_id"]], on="game_id")
+    pg = pg.assign(opp_id=np.where(pg.team_id == pg.home_id, pg.away_id, pg.home_id))
+    pg = pg[pg.date < asof].sort_values("date", kind="stable")
+    byrole = {stat: {pid: d for pid, d in pg[pg[rc] >= thr].groupby("player_id", sort=False)} for stat, (rc, thr) in pj.role.items()}
+    done = g[g.home_pts.notna() & g.away_pts.notna() & (g.date < asof)]
+    tg = pd.DataFrame({"date": done.date, "home": done.home_id, "away": done.away_id, "home_name": done.home, "away_name": done.away,
+                       "hs": done.home_pts, "as_": done.away_pts, "neutral": done.neutral.fillna(0).astype(int)}).sort_values("date")
+    since = EV.season_start()
     out_games, out_players, skipped = [], [], 0
     for gm_ in games:
         try:
@@ -93,6 +103,8 @@ def main(league: str):
                           "sd_margin": M.SD_MARGIN[league], "sd_total": M.SD_TOTAL[league], "home_b2b": 0, "away_b2b": 0, "adj_margin": 0, "adj_notes": []}
         except KeyError:
             gm_["nba"] = None; skipped += 1            # a team the model has never seen (e.g. a small-college opponent): props only
+        gm_["form"] = {"home": EV.team_form(tg, gm_["home_id"]), "away": EV.team_form(tg, gm_["away_id"])}
+        gm_["h2h"] = EV.meetings(tg, gm_["home_id"], gm_["away_id"])
         b = gm_.get("book")
         team_implied = {}
         if b and b.get("spread") and b.get("total"):
@@ -125,6 +137,8 @@ def main(league: str):
                     arr = pj.series[stat][pid]; arr = arr[arr[:, 0] < asof]
                     vals = [int(v) for v in arr[:, 1]]
                     stats[stat] = {"mu": round(float(mu), 2), "alpha": M.ALPHA[league][stat], "avg10": round(float(np.mean(vals[-8:])), 1), "last5": vals[-5:]}
+                    if pid in byrole[stat]:
+                        stats[stat].update(EV.player_stat(byrole[stat][pid], stat, since, lambda d, o=opp: d.opp_id == o))
                 if not stats:
                     continue
                 main = max(stats, key=lambda s: stats[s]["mu"] / max(pj.lg[s], 1e-9) if s in ("pass_yds", "rush_yds", "rec_yds") else 0)
