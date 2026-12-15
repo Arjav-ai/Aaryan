@@ -312,4 +312,24 @@ Every finished game in the past-days view (Matches tab, day chips) has a **Match
 
 Bug fixed along the way: ESPN box scores are cached forever, and one fetched while a match was still on stayed incomplete (Juventus 1-2 Monza had only the starting XIs and 5 of Juventus's 13 shots). `espn.final_summary()` re-downloads any copy not taken after the final whistle; `soccer_ingest` uses it and re-reads recent matches saved without substitutes. 19 saved matches had no substitutes; 5 were incomplete and were repaired.
 
-Test: `tests/e2e/postgame.test.js` (74 checks at 390 and 1280 px: score, headline, every stat row, every team and player reason shown, no NaN, no sideways scroll, closes).
+Test: `tests/e2e/postgame.test.js` (96 checks at 390 and 1280 px: score, headline, every stat row, every team and player reason shown, no NaN, no sideways scroll, closes).
+
+### Football match reports with shot-by-shot expected goals (15 Dec 2026)
+
+ESPN publishes no xG, but its match commentary describes every shot: where it was taken from (six-yard box, centre or side of the box, tight angle, outside the box, long range), foot or header, how it was set up (through ball, cross) and what happened (goal, saved, missed, blocked, woodwork). `football_xg.py` reads those lines and gives each shot its chance of going in with a logistic regression fitted on our own saved matches: 111,459 shots from 5,518 matches (`python -m betsuggester.football_xg fit`, coefficients in `data/xg_model.json`). Penalties use the measured rate (76%; ESPN shoot-outs are left out). A second model gives the chance an *on-target* shot goes in, used to judge goalkeepers.
+
+Checks (fitted before Aug 2026, tested on 36,487 later shots): log-loss 0.303 against 0.340 for one rate for every shot; 3,893 goals against 3,736 predicted; well calibrated by zone. Over 305 team-seasons, a team's earlier xG difference predicted its later goal difference slightly better than its earlier goal difference did (0.594 vs 0.580 correlation, measured with the first version of the model, before the fix below). So it is a fair guide to chance quality, not proof of who "deserved" to win.
+
+Pitfall found and fixed: ESPN writes "from a corner", "set piece", "fast break" and "from a free kick" only when the shot was scored or missed, never when it was saved or blocked. Those words partly give the result away, so they describe chances in the report but are not used by the model.
+
+The football report (`football_story.py`) now opens with **How the match went**: the model's view before kick-off; each half's shots and xG ("controlled", "edged" or "even"); every goal with how it was made, who set it up and how often such a chance is scored; big chances missed (30%+), penalty misses, woodwork, red cards, own goals; half-time score; how the leading side played once ahead; substitutes who scored or created chances; and a verdict comparing the result with the chances, with the reasons when they disagree (finishing, the keeper, low-percentage goals, own goals, the best misses).
+
+Then:
+- **The result the chances deserved:** each shot replayed as an independent chance gives win/draw/loss odds and the most likely score. Raw odds are over-confident at the ends (in 3,883 saved matches whose commentary lists every goal, sides given 94% won 82%), so they are mapped through what actually happened (`CAL`); on this season's matches that lowered the log-loss from 0.962 to 0.948.
+- **Chances over the match:** a step chart of xG added up shot by shot for both teams, goals as dots, own goals as rings, half-time line.
+- **The biggest chances** (minute, player, description, chance, outcome), **Quality of chances** (xG, shots, xG per shot, big chances, inside/outside the box, headers, woodwork), **Goalkeeping** (on-target shots faced, what an average keeper concedes from them, saved/let in; under 3 shots it says too few to judge) and **Who made the chances** (shots, goals, xG, key passes, xA per player).
+- Team reasons use xG for attack and defence against the pre-game expectation, finishing without penalties and own goals, missed big chances and the opposing keeper. "Dominated the chances but did not win" quotes the measured rate: a side with twice the opponent's xG and 1.0 more failed to win 29% of 1,411 matches. Player reasons add each player's xG, big chances missed and chances created.
+- Extra-time matches: bets settle on 90 minutes, so the numbers cover the 90 minutes and extra time is told in the story only.
+- About 1 in 5 reports (smaller leagues and cups) have no shot commentary; they keep the older shots-on-target estimate. When the commentary misses a goal the story says so.
+
+`data/postgame.json` is now about 1.8 MB; it is only downloaded when a past day is opened.

@@ -30,7 +30,29 @@ const SHOT = process.env.SHOT;
       const first = (sp==='football'||sp==='tennis') ? ['hs','as'] : ['as','hs'];
       ok(W+sp+': final score', t.includes(`${G[first[0]]}–${G[first[1]]}`), t.slice(0,120).replace(/\n/g,' | '));
       ok(W+sp+': headline', !G.headline || t.includes(G.headline));
-      ok(W+sp+': every stat row shown', (await p.locator('#whyb .pgs').count()) === G.stats.length, `${await p.locator('#whyb .pgs').count()} vs ${G.stats.length}`);
+      const nq = G.xa ? G.xa.quality.length : 0;
+      ok(W+sp+': every stat row shown', (await p.locator('#whyb .pgs').count()) === G.stats.length + nq, `${await p.locator('#whyb .pgs').count()} vs ${G.stats.length}+${nq}`);
+      if (sp === 'football') {
+        const X = G.xa;
+        ok(W+'football: has shot analysis', !!X);
+        if (X) {
+          const st = await p.locator('#whyb .pgst').innerText();
+          const flat = s => s.replace(/\s+/g, ' ').trim();
+          ok(W+'football: every story line shown', X.story.every(l => flat(st).includes(flat(l.replace(/^(\d+'(?:\+\d+')?): /, '$1 ')))), X.story.find(l => !flat(st).includes(flat(l.replace(/^(\d+'(?:\+\d+')?): /, '$1 ')))) || '');
+          ok(W+'football: key moments get their own line', (await p.locator('#whyb .pgst p.ev').count()) === X.story.filter(l => /^\d+'/.test(l)).length);
+          ok(W+'football: result-from-chances bar adds to 100%', Math.abs(X.fair.home + X.fair.draw + X.fair.away - 1) < 0.01 && (await p.locator('#whyb .pgfair i').count()) === 3);
+          ok(W+'football: xG totals shown', t.includes(X.xg.home.toFixed(2)) && t.includes(X.xg.away.toFixed(2)));
+          const svg = await p.locator('#whyb svg.pgx').boundingBox();
+          ok(W+'football: chance timeline drawn and fits', svg && svg.width > 250 && svg.width <= w, JSON.stringify(svg));
+          const goalsDrawn = await p.locator('#whyb svg.pgx circle').count();
+          ok(W+'football: one marker per goal on the timeline', goalsDrawn === X.timeline.filter(s => s[3] === 'g').length + X.own.length, `${goalsDrawn}`);
+          ok(W+'football: biggest chances listed', (await p.locator('#whyb .pgtr').count()) === X.top.length);
+          ok(W+'football: goalkeepers named', ['home','away'].every(sd => !X.gk[sd].name || t.includes(X.gk[sd].name)));
+          ok(W+'football: chance creators table', [...X.players.home, ...X.players.away].every(r => t.includes(r[0])));
+          const h4 = await p.locator('#whyb h4').allInnerTexts();
+          ok(W+'football: story comes first', h4[0] === 'How the match went', h4.slice(0,3).join(' / '));
+        }
+      }
       const rs = [...G.team.home.reasons, ...G.team.away.reasons];
       ok(W+sp+': team reasons shown', rs.every(r => t.includes(r)), rs.find(r => !t.includes(r)) || '');
       ok(W+sp+': players and their reasons shown', G.players.every(pl => t.includes(pl.name) && pl.reasons.every(r => t.includes(r))));

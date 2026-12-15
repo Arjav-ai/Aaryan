@@ -1,5 +1,5 @@
 <title>PropFinder</title>
-<meta name="claude:search" content="PropFinder by Clarith AI Labs: a sports betting helper for NBA, NFL, college football, tennis and football. Browse matches and player props with model chances, fair odds and edges, type your bookmaker's line and odds for a verdict, open a Why panel with recent games, form and head-to-head behind each pick, read match reports with post-game stats for finished games, and track bets and weekly profit. Indigo sportsbook-style app with match tiles, win-chance bars and a market board.">
+<meta name="claude:search" content="PropFinder by Clarith AI Labs: a sports betting helper for NBA, NFL, college football, tennis and football. Browse matches and player props with model chances, fair odds and edges, type your bookmaker's line and odds for a verdict, open a Why panel with recent games, form and head-to-head behind each pick, read match reports for finished games (post-game stats, football expected goals and the match story), and track bets and weekly profit. Indigo sportsbook-style app with match tiles, win-chance bars and a market board.">
 <link rel="artifact-thumbnail" href="brand/thumb.png">
 <link rel="apple-touch-icon" href="brand/logo-180.png">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -590,6 +590,40 @@ html.whyopen,html.whyopen body{overflow:hidden}
 .pgpl .up b{color:var(--good)} .pgpl .dn b{color:var(--bad)}
 .pgpl .k{font-weight:600}
 .pge b{min-width:46px}
+.pgst p{margin:0 0 9px;font-size:14.5px;line-height:1.55}
+.pgst p.ev{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;margin:0 0 7px;padding-left:2px}
+.pgst p.ev b{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+.pgxg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 10px}
+.pgxg div{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0}
+.pgxg b{font:700 26px/1.1 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.pgxg div:first-child b{color:var(--accent)} .pgxg div:last-child b{color:var(--warn)}
+.pgxg span{font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
+.pgfair{display:flex;height:12px;border-radius:12px;overflow:hidden;gap:2px}
+.pgfair i{display:block;height:100%}
+.pgfair i.h{background:var(--accent)} .pgfair i.d{background:var(--muted);opacity:.5} .pgfair i.a{background:var(--warn)}
+.pgfl{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:13px;color:var(--muted)}
+.pgfl b{color:var(--ink);font-variant-numeric:tabular-nums}
+.pgfl span:nth-child(2){text-align:center} .pgfl span:last-child{text-align:right}
+.pgx{display:block;width:100%;height:auto;margin-top:4px}
+.pgx text{font:11px Inter,system-ui,sans-serif;fill:var(--muted);paint-order:stroke;stroke:var(--surface);stroke-width:3px}
+.pgx text.v{font-weight:700;font-size:12px}
+.pglg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--muted)}
+.pglg span{display:flex;align-items:center;gap:5px}
+.pglg i{display:inline-block;width:14px;height:3px;border-radius:3px}
+.pglg i.dot,.pglg i.ring{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.pglg i.ring{background:none;border:2px solid var(--muted)}
+.pgtop{display:flex;flex-direction:column}
+.pgtr{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.pgtr .m{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:600;white-space:nowrap}
+.pgtr small{color:var(--muted);font-size:12.5px}
+.pgtr .r{display:flex;flex-direction:column;align-items:flex-end;text-align:right}
+.pgtr .r b{font-variant-numeric:tabular-nums}
+.pgtr .r small.g{color:var(--good);font-weight:600}
+.pgr0{margin:4px 0 0;font-size:14px;line-height:1.5}
+.pgr0 b.pos{color:var(--good)} .pgr0 b.neg{color:var(--bad)} .pgr0 b{font-weight:600}
+.pgpt{display:grid;grid-template-columns:minmax(0,1fr) repeat(5,auto);gap:5px 10px;font-size:13.5px;margin:6px 0 12px;font-variant-numeric:tabular-nums}
+.pgpt span{text-align:right} .pgpt span.n,.pgpt span.h:first-child{text-align:left;overflow-wrap:anywhere}
+.pgpt span.h{font-size:11.5px;color:var(--muted);line-height:1.2}
 </style>
 
 <div class="wrap">
@@ -1709,6 +1743,54 @@ html.whyopen,html.whyopen body{overflow:hidden}
   }
   function pgAv(R,p){var u=photoOf(p.name);return u?'<img class="avatar" src="'+u+'" width="36" height="36" alt="">':crest(p.side?pgCid(R,p.side):'none',p.name,36)}
   function pgCid(R,sd){return R.sport==='football'?(R[sd+'_id']||'none'):R.sport==='nba'?'nba/'+R[sd]:'none'}
+  /* football: shot-by-shot expected goals (R.xa, from football_story.py) */
+  function pgTimeline(R){
+    var X=R.xa, T=X.timeline||[], OG=X.own||[]; if(!T.length)return '';
+    var W=360,H=190,L=30,Rm=46,Tp=12,B=24, end=Math.max(90,Math.ceil(T[T.length-1][0])+1);
+    var acc={h:[[0,0]],a:[[0,0]]}, cum={h:0,a:0};
+    T.forEach(function(s){var k=s[1];acc[k].push([s[0],cum[k]]);cum[k]+=s[2];acc[k].push([s[0],cum[k],s])});
+    acc.h.push([end,cum.h]);acc.a.push([end,cum.a]);
+    var top=Math.max(1,Math.ceil(Math.max(cum.h,cum.a)*2)/2), xs=function(m){return L+(Math.min(m,end)/end)*(W-L-Rm)}, ys=function(v){return H-B-(v/top)*(H-B-Tp)};
+    var g='';
+    for(var v=0;v<=top+1e-9;v+=top>2?1:0.5)g+='<line x1="'+L+'" x2="'+(W-Rm)+'" y1="'+ys(v).toFixed(1)+'" y2="'+ys(v).toFixed(1)+'" stroke="var(--line)"/><text x="'+(L-6)+'" y="'+(ys(v)+4).toFixed(1)+'" text-anchor="end">'+(Math.round(v*10)/10)+'</text>';
+    [0,45,90].concat(end>100?[120]:[]).forEach(function(m){if(m<=end)g+='<text x="'+xs(m).toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle">'+m+'\'</text>'});
+    g+='<line x1="'+xs(45.5).toFixed(1)+'" x2="'+xs(45.5).toFixed(1)+'" y1="'+Tp+'" y2="'+(H-B)+'" stroke="var(--muted)" stroke-dasharray="3 3"/>';
+    var col={h:'var(--accent)',a:'var(--warn)'};
+    ['h','a'].forEach(function(k){
+      var p=acc[k].map(function(q,i){return (i?'L':'M')+xs(q[0]).toFixed(1)+' '+ys(q[1]).toFixed(1)}).join(' ');
+      g+='<path d="'+p+'" fill="none" stroke="'+col[k]+'" stroke-width="2.5" stroke-linejoin="round"/>';
+      acc[k].forEach(function(q){if(q[2]&&q[2][3]==='g')g+='<circle cx="'+xs(q[0]).toFixed(1)+'" cy="'+ys(q[1]).toFixed(1)+'" r="5" fill="'+col[k]+'" stroke="var(--surface)" stroke-width="2"><title>'+esc(q[2][4])+' goal</title></circle>'});
+    });
+    OG.forEach(function(o){var k=o[1],y=cum[k];acc[k].forEach(function(q){if(q[0]<=o[0])y=q[1]});g+='<circle cx="'+xs(o[0]).toFixed(1)+'" cy="'+ys(y).toFixed(1)+'" r="5" fill="var(--surface)" stroke="'+col[k]+'" stroke-width="2.5"><title>Own goal by '+esc(o[2])+'</title></circle>'});
+    var th=X.xg.home,ta=X.xg.away, yh=ys(cum.h),ya=ys(cum.a); if(Math.abs(yh-ya)<14){if(yh<ya){yh-=7;ya+=7}else{yh+=7;ya-=7}}
+    g+='<text x="'+(W-Rm+5)+'" y="'+(yh+4).toFixed(1)+'" class="v" fill="var(--accent)">'+th.toFixed(2)+'</text><text x="'+(W-Rm+5)+'" y="'+(ya+4).toFixed(1)+'" class="v" fill="var(--warn)">'+ta.toFixed(2)+'</text>';
+    return '<section><h4>Chances over the match</h4><div class="pglg"><span><i style="background:var(--accent)"></i>'+esc(R.home)+'</span><span><i style="background:var(--warn)"></i>'+esc(R.away)+'</span><span><i class="dot"></i>goal</span><span><i class="ring"></i>own goal</span></div>'+
+      '<svg class="pgx" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Expected goals added up through the match">'+g+'</svg><p class="meta">Each step is a shot; its height is that shot\'s chance of going in (xG). Lines end at each team\'s total.</p></section>';
+  }
+  function pgFair(R){
+    var X=R.xa,f=X.fair; if(!f)return '';
+    var seg=[['home',R.home,'h'],['draw','Draw','d'],['away',R.away,'a']];
+    return '<section><h4>The result the chances deserved</h4><div class="pgxg"><div><b>'+X.xg.home.toFixed(2)+'</b><span>xG '+esc(R.home)+'</span></div><div><b>'+X.xg.away.toFixed(2)+'</b><span>xG '+esc(R.away)+'</span></div></div>'+
+      '<div class="pgfair">'+seg.map(function(s){var p=f[s[0]];return '<i class="'+s[2]+'" style="width:'+(p*100).toFixed(1)+'%"></i>'}).join('')+'</div>'+
+      '<div class="pgfl">'+seg.map(function(s){return '<span><b>'+pc0(f[s[0]])+'</b> '+(s[0]==='draw'?'draw':esc(surname(s[1]).slice(0,16))+' win')+'</span>'}).join('')+'</div>'+
+      '<p class="meta">Replaying these exact chances many times, using each shot\'s chance of going in. Most likely score from them: '+f.likely[0]+'\u2013'+f.likely[1]+'. Own goals are not chances, so they are left out.</p></section>';
+  }
+  function pgOut(o){var w=/\+post/.test(o);o=o.replace('+post','');return {goal:'Goal',saved:'Saved',missed:'Missed',blocked:'Blocked'}[o]+(w?', hit the woodwork':'')}
+  function pgChances(R){
+    var X=R.xa,h='';
+    if(X.top&&X.top.length)h+='<section><h4>The biggest chances</h4><div class="pgtop">'+X.top.map(function(t){
+      return '<div class="pgtr"><b class="m">'+esc(t[0])+'</b><span><b>'+esc(t[2])+'</b> <small>'+esc(surname(R[t[1]]))+'</small><br><small>'+esc(t[3])+'</small></span><span class="r"><b>'+Math.round(t[4]*100)+'%</b><small class="'+(/^goal/.test(t[5])?'g':'')+'">'+esc(pgOut(t[5]))+'</small></span></div>'}).join('')+'</div><p class="meta">% = how often a chance like this is scored.</p></section>';
+    if(X.quality&&X.quality.length)h+='<section><h4>Quality of chances</h4><div class="pghead"><span>'+esc(R.home)+'</span><span>'+esc(R.away)+'</span></div>'+X.quality.map(function(r){return pgBars(r)}).join('')+'<p class="meta">Big chance: at least a 30% chance of scoring.</p></section>';
+    var G=X.gk||{};
+    if(G.home&&G.away&&(G.home.faced||G.away.faced))h+='<section><h4>Goalkeeping</h4><div class="wtwo">'+['home','away'].map(function(sd){var g=G[sd],d=g.prevented;
+      return '<div><div class="wsub">'+crest(pgCid(R,sd),R[sd],20)+esc(g.name||R[sd])+'</div><p class="pgr0">Faced '+g.faced+' shot'+(g.faced===1?'':'s')+' on target worth '+g.exp.toFixed(2)+' goals; saved '+g.saved+', let in '+g.let+'. '+(g.faced<3?'<b>Too few shots on target to judge the keeper.</b>':'<b class="'+(d>=0.3?'pos':d<=-0.3?'neg':'')+'">'+(d>=0.3?'Saved about '+d.toFixed(1)+' more goals than an average keeper would.':d<=-0.3?'Let in about '+(-d).toFixed(1)+' more goals than an average keeper would.':'About what an average keeper would do.')+'</b>')+'</p></div>'}).join('')+'</div></section>';
+    var P=X.players||{};
+    if((P.home||[]).length||(P.away||[]).length)h+='<section><h4>Who made the chances</h4>'+['home','away'].map(function(sd){var ps=P[sd]||[];if(!ps.length)return '';
+      return '<div class="wsub">'+crest(pgCid(R,sd),R[sd],20)+esc(R[sd])+'</div><div class="pgpt"><span class="h">Player</span><span class="h">Shots</span><span class="h">Goals</span><span class="h">xG</span><span class="h">Key passes</span><span class="h">xA</span>'+
+        ps.map(function(p){return '<span class="n">'+esc(p[0])+'</span><span>'+p[1]+'</span><span>'+p[3]+'</span><span>'+p[4].toFixed(2)+'</span><span>'+p[5]+'</span><span>'+p[6].toFixed(2)+'</span>'}).join('')+'</div>'}).join('')+
+      '<p class="meta">xG: the chances a player had. Key passes: passes that set up a shot. xA: the xG of the shots he set up.</p></section>';
+    return h;
+  }
   var PGV={over:['Did better than expected','pos'],under:['Did worse than expected','neg'],par:['About as expected','']};
   function reportHTML(sp,key){
     var R=pgOf(sp,key);
@@ -1717,6 +1799,9 @@ html.whyopen,html.whyopen body{overflow:hidden}
     var h='<div class="whead"><div><div class="wt" id="whyt">Match report</div><div class="meta">'+esc(R.league_name||SPORTS[sp].lname||'')+' \u00b7 '+esc(dayChip(R.date))+(R.extra?' \u00b7 score after 90 minutes':'')+'</div></div></div>';
     h+='<div class="pgscore">'+sides.map(function(sd,i){return (i?'<b class="pgn">'+R[sides[0]==='home'?'hs':'as']+'\u2013'+R[sides[0]==='home'?'as':'hs']+'</b>':'')+'<div class="pgt">'+crest(pgCid(R,sd),nm(sd),36)+'<span>'+esc(nm(sd))+'</span></div>'}).join('')+'</div>';
     if(R.headline)h+='<p class="pghl'+(/^Upset/.test(R.headline)?' up':'')+'">'+esc(R.headline)+'</p>';
+    var XA=sp==='football'&&R.xa;
+    if(XA&&XA.story)h+='<section><h4>How the match went</h4><div class="pgst">'+XA.story.map(function(x){var m=/^(\d+'(?:\+\d+')?): (.*)$/.exec(x);return m?'<p class="ev"><b>'+esc(m[1])+'</b><span>'+esc(m[2])+'</span></p>':'<p>'+esc(x)+'</p>'}).join('')+'</div></section>';
+    if(XA)h+=pgFair(R)+pgTimeline(R);
     // model before the start against the result
     var pre=R.pre||{}, rows='';
     if(pre.p_home!=null){
@@ -1729,6 +1814,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
     if(rows)h+='<section><h4>The model before the start, and what happened</h4><div class="wcmp pgc"><div class="wch"><span></span><span>'+esc(surname(nm(sides[0])).slice(0,14))+'</span><span>'+esc(surname(nm(sides[1])).slice(0,14))+'</span></div>'+rows+'</div></section>';
     if(R.events&&R.events.length)h+='<section><h4>Goals and red cards</h4><div class="wform">'+R.events.map(function(e){return '<div class="wf pge"><b>'+esc(e[0])+'</b><span class="wfo">'+(e[2]==='Own goal'?'Own goal by '+esc(e[3]):esc(e[2])+(e[3]?': '+esc(e[3]):''))+(e[4]?' <small>(assist '+esc(e[4])+')</small>':'')+'<small>'+(e[1]?(e[2]==='Own goal'?'counts for ':'')+esc(nm(e[1])):'')+'</small></span></div>'}).join('')+'</div></section>';
     if(R.sets&&R.sets.length)h+='<section><h4>Sets</h4><p>'+esc(nm('home'))+' '+R.sets.map(esc).join(', ')+'</p></section>';
+    if(XA)h+=pgChances(R);
     if(R.stats&&R.stats.length)h+='<section><h4>Match stats</h4><div class="pghead"><span>'+esc(nm(sides[0]))+'</span><span>'+esc(nm(sides[1]))+'</span></div>'+R.stats.map(function(r){return sides[0]==='home'?pgBars(r):pgBars([r[0],r[2],r[1],r[3]])}).join('')+'</section>';
     // teams
     h+='<section><h4>Why each '+(sp==='tennis'?'player':'team')+' did better or worse</h4><div class="wtwo">'+sides.map(function(sd){var t=(R.team||{})[sd]||{verdict:'par',reasons:[]},v=PGV[t.verdict]||PGV.par;
@@ -1744,7 +1830,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
     });
     if(R.dnp&&R.dnp.length)h+='<section><h4>Did not play</h4><p class="meta">'+R.dnp.map(function(d){return esc(d[0])+(d[1]?' ('+esc(nm(d[1]))+')':'')}).join(', ')+'. Bookmakers usually void player bets when the player does not take part.</p></section>';
     if(!P.length&&sp!=='tennis')h+='<section><h4>Players</h4><p class="meta">No player was far from what the model expected'+((R.players||[]).length?'':' (or no player predictions were saved for this game)')+'.</p></section>';
-    h+='<p class="meta wfoot">"Expected" is the model\'s number saved before the start. Reasons come only from the box score and each player\'s recent games (minutes, shots, targets, fouls, shooting).'+(sp==='football'?' ESPN does not publish expected goals (xG), so "goals expected from shots on target" uses the average: about 1 goal for every 3 shots on target.':'')+' One game is mostly luck either way.</p>';
+    h+='<p class="meta wfoot">"Expected" is the model\'s number saved before the start. Reasons come only from the box score and each player\'s recent games (minutes, shots, targets, fouls, shooting).'+(sp==='football'?(R.xa?' Expected goals (xG) is our own model: ESPN\'s commentary describes every shot (where from, foot or header, how it was set up) and a model fitted on 111,000 shots from 5,500 matches gives each one its chance of going in. It is well calibrated and predicts later results slightly better than goals do, but it cannot see defenders, the keeper\'s position or how hard the shot was hit.':' ESPN has no shot details for this match, so "goals expected from shots on target" uses the average: about 1 goal for every 3 shots on target.'):'')+' One game is mostly luck either way.</p>';
     return h;
   }
     /* ---------- Model record: frozen predictions marked against real results (scorecard.json) + the walk-forward test headlines ---------- */

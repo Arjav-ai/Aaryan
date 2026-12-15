@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import espn
+from . import espn, football_story
+from . import football_xg as fx
 from .db import connect
 
 OUT = Path("data/postgame.json")
@@ -195,21 +196,44 @@ def football_report(x, lg, conn):
             elif kind == "Red card":
                 reds[sd] += 1
     e = expected("football", lg) if lg else {}
+    on_min, off_min = {}, {}
+    for ev in d.get("keyEvents", []):
+        if ev.get("type", {}).get("type") == "substitution":
+            who = [p["athlete"]["displayName"] for p in ev.get("participants", []) if p.get("athlete")]
+            if len(who) == 2:
+                on_min[norm(who[0])] = off_min[norm(who[1])] = ev.get("clock", {}).get("displayValue", "")
+    sub_on_fx = {fx.norm(w): c for w, c in ((ev["participants"][0]["athlete"]["displayName"], ev.get("clock", {}).get("displayValue", ""))
+                 for ev in d.get("keyEvents", []) if ev.get("type", {}).get("type") == "substitution" and len(ev.get("participants", [])) == 2)}
+    try:
+        an = football_story.analyse(d, x, e, [(ev[0], ev[1], ev[3]) for ev in evs if ev[2] == "Red card" and ev[1]], sub_on_fx)
+    except Exception as ex:                       # the shot analysis is extra: the basic report must still be written
+        print(f"  shot analysis failed for {x['key']}: {ex!r}")
+        an = None
+    if an:
+        rows = [r for r in rows if r[0] != "Goals expected from shots on target"]
+        rows.insert(3, ["Expected goals (xG)", f"{an['xg']['home']:.2f}", f"{an['xg']['away']:.2f}", 1])
     team = {}
     for sd, op in (("home", "away"), ("away", "home")):
         r = []
         xs, sot, sh = float(ts[sd]["_xgs"]), num(ts[sd].get("shotsOnTarget")) or 0, num(ts[sd].get("totalShots")) or 0
         osh = num(ts[op].get("totalShots")) or 0
-        if e.get(sd) is not None:
-            r.append(f"Model expected {fmt(e[sd], 2)} goals; they scored {goals[sd]} and conceded {goals[op]} (model expected {fmt(e[op], 2)}).")
-        r.append(f"Took {int(sh)} shots to {int(osh)}, {int(sot)} on target. That many shots on target usually brings about {xs:.1f} goals.")
         won = goals[sd] > goals[op]
-        if sh >= 2 * max(osh, 1) and sh - osh >= 6 and not won:
+        if an:
+            r += an["team"][sd]
+        elif e.get(sd) is not None:
+            r.append(f"Model expected {fmt(e[sd], 2)} goals; they scored {goals[sd]} and conceded {goals[op]} (model expected {fmt(e[op], 2)}).")
+        if not an:
+            r.append(f"Took {int(sh)} shots to {int(osh)}, {int(sot)} on target. That many shots on target usually brings about {xs:.1f} goals.")
+        if an:
+            pass
+        elif sh >= 2 * max(osh, 1) and sh - osh >= 6 and not won:
             r.append(f"Dominated the chances ({int(sh)} shots to {int(osh)}) but did not win. Football is low-scoring: in 1,917 matches in our data where one side out-shot the other this heavily, that side failed to win 41% of the time.")
         elif osh >= 2 * max(sh, 1) and osh - sh >= 6 and won:
             r.append(f"Won despite being out-shot {int(osh)} to {int(sh)}: they made the most of few chances.")
         finishing = goals[sd] - og[sd] - xs
-        if finishing >= 1:
+        if an:
+            pass
+        elif finishing >= 1:
             r.append(f"Clinical finishing: {goals[sd] - og[sd]} goals from chances usually worth about {xs:.1f}.")
         elif finishing <= -1:
             r.append(f"Wasteful or met a good goalkeeper: {goals[sd] - og[sd]} goal{'s' if goals[sd] - og[sd] != 1 else ''} from chances usually worth about {xs:.1f} ({ts[op].get('saves', '?')} saves by the other keeper).")
@@ -225,7 +249,11 @@ def football_report(x, lg, conn):
         pos = num(ts[sd].get("possessionPct"))
         if pos is not None and pos >= 60:
             r.append(f"Had the ball {round(pos)}% of the time.")
-        if e.get(sd) is not None:
+        if an and e.get(sd) is not None:        # verdict on the chances created and allowed, not the scoreline alone
+            att, dfn = an["xg"][sd] - e[sd], e[op] - an["xg"][op]
+            v = "over" if goals[sd] - e[sd] >= 1 or (att + dfn >= 0.8 and goals[sd] >= goals[op]) else \
+                "under" if goals[sd] - e[sd] <= -1 or (att + dfn <= -0.8 and goals[sd] <= goals[op]) else "par"
+        elif e.get(sd) is not None:
             v = "over" if goals[sd] - e[sd] >= 1 else "under" if goals[sd] - e[sd] <= -1 else "par"
         else:
             v = "par"
@@ -234,12 +262,6 @@ def football_report(x, lg, conn):
     ps = pd.read_sql_query("SELECT player, is_home, starter, sub_in, sub_out, shots, sot, goals, assists, fouls, yellow FROM soccer_player_games WHERE match_id=?",
                            conn, params=(str(x["key"]),))
     redp = {norm(ev[3]) for ev in evs if ev[2] == "Red card"}
-    on_min, off_min = {}, {}
-    for ev in d.get("keyEvents", []):
-        if ev.get("type", {}).get("type") == "substitution":
-            who = [p["athlete"]["displayName"] for p in ev.get("participants", []) if p.get("athlete")]
-            if len(who) == 2:
-                on_min[norm(who[0])] = off_min[norm(who[1])] = ev.get("clock", {}).get("displayValue", "")
     box = {norm(r.player): r for r in ps.itertuples(index=False)}
 
     def reasons(p, b, stat):
@@ -258,11 +280,20 @@ def football_report(x, lg, conn):
                 out.append(f"Got more shots than usual: {int(b.shots)} (expected about {fmt(exp_sh)}).")
             elif b.shots <= exp_sh - 1.2:
                 out.append(f"Got few chances: {int(b.shots)} shot{'s' if b.shots != 1 else ''} (expected about {fmt(exp_sh)}).")
-        if b.goals and b.sot and b.goals >= b.sot * 0.6 and b.goals >= 1:
+        px = (an or {}).get("pxg", {}).get(p) or next((v for k, v in (an or {}).get("pxg", {}).items() if norm(k) == norm(p)), None)
+        if px and px[0] >= 0.05:
+            line = f"His shots were worth {px[0]:.2f} xG"
+            line += f" and he scored {int(b.goals)}" if b.goals else " and he did not score"
+            if px[2]:
+                line += f"; missed {px[2]} big chance{'s' if px[2] > 1 else ''}"
+            out.append(line + ".")
+        if px and px[1] >= 0.15:
+            out.append(f"Created chances worth {px[1]:.2f} xG for team-mates.")
+        if b.goals and b.sot and b.goals >= b.sot * 0.6 and b.goals >= 1 and not (px and px[0] >= 0.05):
             out.append(f"Scored {int(b.goals)} from {int(b.sot)} shot{'s' if b.sot != 1 else ''} on target: sharp finishing.")
         elif b.sot >= 2 and not b.goals:
             out.append(f"Put {int(b.sot)} on target without scoring.")
-        if b.goals and not any("Scored" in o for o in out):
+        if b.goals and not any("Scored" in o or "he scored" in o for o in out):
             out.append(f"Scored {int(b.goals)}.")
         if b.assists:
             out.append(f"Set up {int(b.assists)} goal{'s' if b.assists > 1 else ''}.")
@@ -276,7 +307,8 @@ def football_report(x, lg, conn):
                                 played=lambda p: norm(p) in box)
     return {"sport": "football", "date": x["date"], "home": x["home"], "away": x["away"], "home_id": str(x["home_id"]), "away_id": str(x["away_id"]),
             "league_name": x.get("league_name"), "hs": x["hs"], "as": x["as"],
-            "extra": x.get("extra"), "pre": e, "headline": headline("football", x, e, names), "stats": rows, "events": evs, "team": team, "players": players, "dnp": dnp}
+            "extra": x.get("extra"), "pre": e, "headline": headline("football", x, e, names), "stats": rows, "events": evs, "team": team, "players": players, "dnp": dnp,
+            **({"xa": {k: v for k, v in an.items() if k not in ("team", "pxg")}} if an else {})}
 
 
 lg_props = None      # set per game in build(): the logged prop expectations
