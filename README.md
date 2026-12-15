@@ -280,3 +280,19 @@ Every pick has a **Why?** button (player-prop cards and rows, every game market,
 - **Game markets:** model chance next to the bookmaker's chance (its odds with the margin removed); where the number comes from (expected goals and most likely scores; predicted score, margin, total, back-to-backs and who is ruled out; Elo ratings for tennis); each side's last five results (all competitions); the last meetings; the live record.
 - **Data:** `evidence.py` (new) computes plain history from games before today. `predict.py`, `soccer_predict.py` and `us_predict.py` add `l10`, `ssn` [avg, games], `ha` [home avg, n, away avg, n] and `vs` (last up to 5 against tonight's opponent, two years) to each player stat; every game gets `form` {home, away} (last 5 as [date, opponent, H/A/N, for, against, competition]) and `h2h` (last 5 meetings). Football cup scores are the 90-minute score, marked "(score after 90 min)"; tennis form is sets won-lost, retirements marked. NFL/college use the same role-filtered games as the model.
 - Test: `tests/e2e/why.test.js` (56 checks at phone and desktop width: every number in the panel matches the data file, W/D/L letters match the scores, every football market opens with no NaN, no sideways scroll, Escape returns focus). The card's old "Details" fold is replaced by the panel; `selfcorrect.test.js` reads the form reason from it.
+
+## Football: total goals from shots (15 Dec 2026)
+
+Prompted by Juventus 1-2 Monza (Juventus 13 shots to 5, 1.34 xG to 0.16): the model rated teams on goals only, so a fluky result moved ratings as much as a deserved one.
+
+- `soccer_model.load_matches()` now attaches each side's shots and shots on target (summed from `soccer_player_games`; top leagues, European cups and most domestic cups; the lower divisions have none and keep goals only).
+- `TeamModel(shot_w=...)` can rate teams on a blend of goals and goals-expected-from-shots (`goals ~ 0.33 x on target`, fitted on the training matches). `TeamModel(total_shot_w=0.3)` (now the default) keeps the goals-only rating for **who is stronger** and takes **how many goals** from a second rating that blends shots at 30%.
+- Walk-forward test on 4,115 shown matches (Dec 2025 - Dec 2026, 14-day steps; scratchpad `shot_bt*.py`):
+
+| | win/draw/loss log-loss | over 2.5 | both teams score |
+|---|---|---|---|
+| goals only (before) | 0.9831 | 0.6804 | 0.6912 |
+| total from shots (now) | 0.9829 (same picks, z=1.2) | 0.6770 (z=5.0) | 0.6897 (z=3.0) |
+| rate on shots outright, 30% | 0.9822, but worse this season (z=-1.7) | 0.6770 | 0.6894 |
+
+  This season alone (1,855 matches): over 2.5 better (z=2.1), win/draw/loss unchanged; over/under pick right 59.4% vs 58.5%, both-teams-score 55.7% vs 55.0%. Rating on shots outright helped early (short history) but slightly hurt win/draw/loss once a full season of results existed, so it stays off.

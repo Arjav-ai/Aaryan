@@ -35,10 +35,28 @@ def pool_lower(matches: pd.DataFrame) -> pd.DataFrame:
     return m
 
 
-def load_matches() -> pd.DataFrame:
+def load_matches(shots=True) -> pd.DataFrame:
     df = pd.read_sql_query("SELECT * FROM soccer_matches ORDER BY date", connect())
     df["date"] = pd.to_datetime(df["date"])
-    return df
+    return attach_shots(df, load_team_shots()) if shots else df
+
+
+def load_team_shots() -> pd.DataFrame:
+    """Shots and shots on target per team per match, summed from the player box scores (top leagues, European and most
+    domestic cups; the lower divisions have none). Columns: match_id, team_id, shots, sot."""
+    return pd.read_sql_query("SELECT match_id, team_id, SUM(shots) shots, SUM(sot) sot FROM soccer_player_games "
+                             "GROUP BY match_id, team_id", connect())
+
+
+def attach_shots(matches: pd.DataFrame, shots: pd.DataFrame) -> pd.DataFrame:
+    """Adds home_shots/home_sot/away_shots/away_sot (NaN where the match has no box score)."""
+    m = matches.copy()
+    for side in ("home", "away"):
+        s = shots.rename(columns={"team_id": f"{side}_id", "shots": f"{side}_shots", "sot": f"{side}_sot"})
+        m = m.merge(s, on=["match_id", f"{side}_id"], how="left")
+    bad = (m.home_shots.fillna(0) + m.away_shots.fillna(0)) == 0      # an empty box score is missing data, not 0 shots
+    m.loc[bad, ["home_shots", "home_sot", "away_shots", "away_sot"]] = np.nan
+    return m
 
 
 TIER_OF_LEAGUE = {"1": 1, "2": 2, "3": 3, "4": 4}     # eng.1 -> 1 ... eng.4 -> 4 (UEFA and cups are not leagues)
@@ -60,9 +78,17 @@ def team_tiers(matches: pd.DataFrame) -> dict:
 
 
 class TeamModel:
-    def __init__(self, half_life_days=300, alpha=1e-3, rho=-0.05, disp=0.0, level_days=120):
+    def __init__(self, half_life_days=300, alpha=1e-3, rho=-0.05, disp=0.0, level_days=120, shot_w=0.0, total_shot_w=0.3):
         # disp > 0 adds spread beyond Poisson (goal counts vary more than Poisson says)
+        # shot_w > 0: rate teams partly on the chances they made (goals expected from their shots) instead of only on
+        # goals, where the match has shot data (needs attach_shots columns).
         self.half_life, self.alpha, self.rho, self.disp, self.level_days = half_life_days, alpha, rho, disp, level_days
+        self.shot_w, self.total_shot_w = shot_w, total_shot_w
+        # total_shot_w > 0: who is stronger comes from goals, but HOW MANY goals a match should have comes from a second
+        # rating that counts shots at this weight. Tested 15 Dec 2026 on 4,115 shown matches (Dec 2025 - Dec 2026): over/under
+        # 2.5 and both-teams-to-score clearly better in every period, win/draw/loss unchanged. Rating on shots outright
+        # (shot_w) helped totals too but made win/draw/loss slightly worse this season, so it stays off.
+        self.total_model = None
 
     def fit(self, matches: pd.DataFrame, asof) -> "TeamModel":
         asof = pd.Timestamp(asof)
@@ -90,11 +116,25 @@ class TeamModel:
         age = (asof - matches.date).dt.days.clip(lower=0).to_numpy()
         w = 0.5 ** (age / self.half_life)
         m = len(matches)
+        hg, ag = matches.home_goals.to_numpy(float), matches.away_goals.to_numpy(float)
+        self.shot_coef = None
+        if self.shot_w > 0 and "home_sot" in matches:
+            # goals expected from shots: goals ~ a*on target + b*off target, fitted on the training matches themselves
+            sh = matches.dropna(subset=["home_sot"])
+            if len(sh) >= 200:
+                on = np.r_[sh.home_sot, sh.away_sot]; off = np.r_[sh.home_shots - sh.home_sot, sh.away_shots - sh.away_sot]
+                g = np.r_[sh.home_goals, sh.away_goals]
+                self.shot_coef = np.linalg.lstsq(np.c_[on, off], g, rcond=None)[0]
+                a, b = self.shot_coef; ok = matches.home_sot.notna().to_numpy(); sw = self.shot_w
+                hx = a * matches.home_sot.to_numpy() + b * (matches.home_shots - matches.home_sot).to_numpy()
+                ax = a * matches.away_sot.to_numpy() + b * (matches.away_shots - matches.away_sot).to_numpy()
+                hg = np.where(ok, (1 - sw) * hg + sw * np.clip(hx, 0, None), hg)
+                ag = np.where(ok, (1 - sw) * ag + sw * np.clip(ax, 0, None), ag)
         rows, cols, vals, y = [], [], [], []
         for k, r in enumerate(matches.itertuples(index=False)):
             hf = 0 if neutral[k] else 1           # no home advantage on a neutral ground
-            for side, (att, dfn, goals, home) in enumerate(((r.home_id, r.away_id, r.home_goals, hf),
-                                                           (r.away_id, r.home_id, r.away_goals, 0))):
+            for side, (att, dfn, goals, home) in enumerate(((r.home_id, r.away_id, hg[k], hf),
+                                                           (r.away_id, r.home_id, ag[k], 0))):
                 row = 2 * k + side
                 rows += [row, row, row]; cols += [self.idx[att], n + self.idx[dfn], 2 * n]; vals += [1, 1, home]
                 ta, td = tier(att, seasons[k]), tier(dfn, seasons[k])
@@ -119,6 +159,9 @@ class TeamModel:
                 pred = sum(sum(self.expected_goals(r.home_id, r.away_id, bool(nt))) for r, nt in
                            zip(recent.itertuples(), neutral[(asof - matches.date).dt.days.to_numpy() <= self.level_days]))
                 self.level = float((recent.home_goals + recent.away_goals).sum() / pred)
+        if self.total_shot_w > 0 and "home_sot" in matches and matches.home_sot.notna().sum() >= 200:
+            self.total_model = TeamModel(self.half_life, self.alpha, self.rho, self.disp, self.level_days,
+                                         shot_w=self.total_shot_w, total_shot_w=0).fit(matches, asof)
         return self
 
     def key(self, team, country=None):
@@ -137,10 +180,17 @@ class TeamModel:
         b = self.reg.intercept_
         lv = getattr(self, 'level', 1.0)
         ha = 0.0 if neutral else self.home_adv
-        return float(lv * np.exp(b + a(h) + d(w) + ha)), float(lv * np.exp(b + a(w) + d(h)))
+        lh, la = float(lv * np.exp(b + a(h) + d(w) + ha)), float(lv * np.exp(b + a(w) + d(h)))
+        if self.total_model is not None:     # same split between the teams, total goals from the shots-aware rating
+            t = sum(self.total_model.expected_goals(home_id, away_id, neutral, country)) / (lh + la)
+            lh, la = lh * t, la * t
+        return lh, la
 
     def score_matrix(self, home_id, away_id, neutral=False, country=None) -> np.ndarray:
-        lh, la = self.expected_goals(home_id, away_id, neutral, country)
+        return self.grid(*self.expected_goals(home_id, away_id, neutral, country))
+
+    def grid(self, lh, la) -> np.ndarray:
+        """Chance of every scoreline from the two teams' expected goals."""
         g = np.arange(MAX_GOALS + 1)
         if self.disp > 0:
             r = 1.0 / self.disp
