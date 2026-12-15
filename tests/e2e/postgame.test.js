@@ -49,6 +49,11 @@ const SHOT = process.env.SHOT;
           ok(W+'football: biggest chances listed', (await p.locator('#whyb .pgtr').count()) === X.top.length);
           ok(W+'football: goalkeepers named', ['home','away'].every(sd => !X.gk[sd].name || t.includes(X.gk[sd].name)));
           ok(W+'football: chance creators table', [...X.players.home, ...X.players.away].every(r => t.includes(r[0])));
+          const cells = await p.locator('#whyb .pgpt').first().locator('span').allInnerTexts();
+          const r0 = X.players.home[0] || X.players.away[0];
+          ok(W+'football: chance creators show shots on target', cells.slice(0,7).join('|').replace(/\n/g,' ') === 'Player|Shots|On target|Goals|xG|Key passes|xA' && cells[9] === String(r0[2]), cells.slice(0,10).join('|'));
+          const ov = await p.evaluate(() => [...document.querySelectorAll('#whyb .pgpt span')].some(e => e.scrollWidth > e.clientWidth + 1));
+          ok(W+'football: chance creators table fits', !ov);
           const h4 = await p.locator('#whyb h4').allInnerTexts();
           ok(W+'football: story comes first', h4[0] === 'How the match went', h4.slice(0,3).join(' / '));
         }
