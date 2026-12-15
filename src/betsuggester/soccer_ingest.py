@@ -141,6 +141,9 @@ def ingest(first_month="202508"):
     have_players = {r[0] for r in conn.execute("SELECT DISTINCT match_id FROM soccer_player_games")}
     have_matches = {r[0] for r in conn.execute("SELECT match_id FROM soccer_matches")}
     last_by = dict(conn.execute("SELECT league, MAX(date) FROM soccer_matches GROUP BY league").fetchall())
+    # player rows saved from a box score taken mid-match (no substitutes yet): read again once the match is over
+    recheck = {r[0] for r in conn.execute("SELECT match_id FROM soccer_player_games WHERE date >= date('now', '-10 days') "
+                                          "GROUP BY match_id HAVING SUM(sub_in) = 0")}
     for league, name in {**LEAGUES, **RATINGS_ONLY}.items():
         new = 0
         # Old months cannot hold new matches: start a week before this competition's last saved match
@@ -163,12 +166,13 @@ def ingest(first_month="202508"):
                                      "VALUES (:match_id,:league,:season,:date,:home_id,:home,:away_id,:away,:home_goals,:away_goals,:extra,:neutral)", m)
                     have_matches.add(m["match_id"])
                     new += 1
-            todo = [] if league in RATINGS_ONLY else [m for m in matches if m["match_id"] not in have_players]
+            todo = [] if league in RATINGS_ONLY else [m for m in matches if m["match_id"] not in have_players or m["match_id"] in recheck]
             with ThreadPoolExecutor(8) as pool:   # 8 downloads at once; ESPN copes fine
-                summaries = list(pool.map(lambda m: espn.get(ESPN_PATH.format(league=league) + "/summary", pace=False, event=m["match_id"]), todo))
+                summaries = list(pool.map(lambda m: espn.final_summary(ESPN_PATH.format(league=league), m["match_id"]), todo))
             for m, summ in zip(todo, summaries):
                 rows = parse_players(summ, m)
                 with conn:
+                    conn.execute("DELETE FROM soccer_player_games WHERE match_id=?", (m["match_id"],))
                     conn.executemany("INSERT OR REPLACE INTO soccer_player_games VALUES (:match_id,:league,:date,:team_id,:team,:is_home,:player_id,:player,:pos,:starter,:sub_in,:sub_out,:shots,:sot,:goals,:assists,:fouls,:fouled,:yellow,:saves)", rows)
                 have_players.add(m["match_id"])
             print(f"{name} {month}: {new} new matches so far", flush=True)

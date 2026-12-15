@@ -296,3 +296,20 @@ Prompted by Juventus 1-2 Monza (Juventus 13 shots to 5, 1.34 xG to 0.16): the mo
 | rate on shots outright, 30% | 0.9822, but worse this season (z=-1.7) | 0.6770 | 0.6894 |
 
   This season alone (1,855 matches): over 2.5 better (z=2.1), win/draw/loss unchanged; over/under pick right 59.4% vs 58.5%, both-teams-score 55.7% vs 55.0%. Rating on shots outright helped early (short history) but slightly hurt win/draw/loss once a full season of results existed, so it stays off.
+
+## Match reports (15 Dec 2026)
+
+Every finished game in the past-days view (Matches tab, day chips) has a **Match report** button. It opens in the same sheet as "Why this pick?" and shows:
+
+- **Final score and the model's numbers saved before the start** (win chances, expected goals/points per side) next to what happened, with "Upset" flagged when the outsider won.
+- **Match stats** as paired bars (ESPN box score): football possession, shots, shots on target, goals expected from shots on target, corners, saves, passes, fouls, cards; NBA shooting splits, rebounds, assists, turnovers, paint and fast-break points; NFL/college yards, yards per play, third downs, red zone, turnovers, sacks, penalties, possession. Tennis has no ESPN stats: sets and games only.
+- **Goals and red cards** with minute and assist (football; own goals say which side they counted for).
+- **Why each team did better or worse:** verdict against the pre-game expectation plus reasons computed from the box score, e.g. finishing far above/below the shots-on-target estimate, own goals, red cards, dominating shots without winning (measured: in 1,917 such matches the heavy out-shooter failed to win 41%), hot/cold three-point shooting with the points it was worth, turnover and rebound gaps, red-zone and third-down rates.
+- **Players who did better or worse than expected:** up to 3 each way, ranked by how far the actual stat was from the logged prop expectation (scaled by its usual spread), each with every logged stat (actual vs expected) and reasons: minutes vs his last-10 average, foul trouble, blowouts, shooting splits, free throws (NBA); started on the bench / taken off at minute N, shots vs expected, finishing, assists, red cards (football); targets/carries/attempts vs his last 5 games, yards per catch/carry/attempt, interceptions, game script (NFL/college).
+- **Did not play** list (bookmakers usually void those player bets), kept out of the "worse" list.
+
+`postgame.py` builds `data/postgame.json` for the last 14 days (~400 games, ~0.9 MB) after the prediction log step of `refresh.sh`; failure is harmless. `predlog.py` now also logs each side's expected goals (football) and the expected margin (NBA/NFL/college) so reports show per-team expectations; older entries are reconstructed from the win chance and total.
+
+Bug fixed along the way: ESPN box scores are cached forever, and one fetched while a match was still on stayed incomplete (Juventus 1-2 Monza had only the starting XIs and 5 of Juventus's 13 shots). `espn.final_summary()` re-downloads any copy not taken after the final whistle; `soccer_ingest` uses it and re-reads recent matches saved without substitutes. 19 saved matches had no substitutes; 5 were incomplete and were repaired.
+
+Test: `tests/e2e/postgame.test.js` (74 checks at 390 and 1280 px: score, headline, every stat row, every team and player reason shown, no NaN, no sideways scroll, closes).

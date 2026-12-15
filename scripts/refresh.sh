@@ -45,6 +45,7 @@ step "Tennis: new matches and predictions"; tail -n 4 $tmp/tennis.log; [ -f $tmp
 step "Recent results (for settling tracked bets)"; $PY -m betsuggester.results || echo "results file failed (tracked bets will wait for the next refresh)"
 step "Free bookmaker prices (DraftKings via ESPN)"; $PY -m betsuggester.odds || echo "odds failed (harmless: prices just are not shown)"
 step "Prediction log + live scorecard"; $PY -m betsuggester.predlog && $PY -m betsuggester.scorecard || echo "scorecard failed (harmless: the Model record screen keeps its last numbers)"
+step "Match reports for finished games (stats + why teams and players did better or worse)"; $PY -m betsuggester.postgame || echo "match reports failed (harmless: the Match report buttons wait for the next refresh)"
 step "Live scores (a few seconds)"; $PY -m betsuggester.live || echo "live scores failed (harmless)"
 step "Player photos (new players only)"; $PY -m betsuggester.photos || echo "photo download failed (harmless: the page shows team crests)"
 step "Club crests (new clubs only)"; $PY -m betsuggester.crests || echo "crest download failed (harmless: the page shows initials badges)"

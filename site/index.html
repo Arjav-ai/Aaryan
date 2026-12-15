@@ -1,5 +1,5 @@
 <title>PropFinder</title>
-<meta name="claude:search" content="PropFinder by Clarith AI Labs: a sports betting helper for NBA, NFL, college football, tennis and football. Browse matches and player props with model chances, fair odds and edges, type your bookmaker's line and odds for a verdict, open a Why panel with recent games, form and head-to-head behind each pick, and track bets and weekly profit. Indigo sportsbook-style app with match tiles, win-chance bars and a market board.">
+<meta name="claude:search" content="PropFinder by Clarith AI Labs: a sports betting helper for NBA, NFL, college football, tennis and football. Browse matches and player props with model chances, fair odds and edges, type your bookmaker's line and odds for a verdict, open a Why panel with recent games, form and head-to-head behind each pick, read match reports with post-game stats for finished games, and track bets and weekly profit. Indigo sportsbook-style app with match tiles, win-chance bars and a market board.">
 <link rel="artifact-thumbnail" href="brand/thumb.png">
 <link rel="apple-touch-icon" href="brand/logo-180.png">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -557,6 +557,39 @@ html.whyopen,html.whyopen body{overflow:hidden}
 .wr.W{background:var(--good)} .wr.D{background:var(--muted)} .wr.L{background:var(--bad)}
 .wfoot{margin-top:16px!important;font-size:12.5px!important}
 @media (prefers-reduced-motion:reduce){.whysheet,.whybg{animation:none}}
+
+/* match report */
+.pgscore{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;margin:10px 0 4px}
+.pgt{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-weight:600;font-size:14px;min-width:0}
+.pgt span{overflow-wrap:anywhere}
+.pgn{font:700 30px/1 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pghl{text-align:center;color:var(--muted);margin:6px 0 0}
+.pghl.up{color:var(--bad);font-weight:600}
+.pgc .wch,.pgc .wcr{grid-template-columns:minmax(0,1fr) 76px 76px}
+.pgc .wcr b{text-align:right}
+.pgc .wcr.key b{color:var(--ink);font-size:16px}
+.pghead{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:2px}
+.pgs{display:grid;grid-template-columns:1fr 1fr;column-gap:14px;padding:7px 0}
+.pgl{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:baseline;font-size:14px;margin-bottom:5px}
+.pgl span{text-align:center;color:var(--muted)}
+.pgl b{font-variant-numeric:tabular-nums;font-weight:600}
+.pgb{height:7px;border-radius:7px;background:var(--line);display:flex;overflow:hidden}
+.pgb.l{justify-content:flex-end}
+.pgb i{display:block;height:100%;border-radius:7px;opacity:.45}
+.pgb i.h{background:var(--accent)} .pgb i.a{background:var(--warn)}
+.pgb i.on{opacity:1}
+.pgv{font-weight:600;font-size:13.5px;margin:4px 0}
+.pgv.pos{color:var(--good)} .pgv.neg{color:var(--bad)}
+.pgr{margin:4px 0 0;padding-left:18px;font-size:14px;line-height:1.5}
+.pgr li{margin:3px 0}
+.pgp{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px}
+.pgph{display:flex;gap:10px;align-items:center}
+.pgph b{font-size:14.5px}
+.pgpl{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:13px;color:var(--muted)}
+.pgpl b{color:var(--ink);font-variant-numeric:tabular-nums}
+.pgpl .up b{color:var(--good)} .pgpl .dn b{color:var(--bad)}
+.pgpl .k{font-weight:600}
+.pge b{min-width:46px}
 </style>
 
 <div class="wrap">
@@ -1644,6 +1677,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
     var a=key.split('|');
     if(a[0]==='p'){var r=cur.ROWMAP[a.slice(2).join('|')];return r?propWhyHTML(r,a[1]==='1'):null;}
     if(a[0]==='m'){var m=cur.GAMES[a[1]];return m?gameWhyHTML(m,a[2]):null;}
+    if(a[0]==='r')return reportHTML(a[1],a.slice(2).join('|'));
     return null;
   }
   function openWhy(key,from){
@@ -1657,6 +1691,61 @@ html.whyopen,html.whyopen body{overflow:hidden}
   function closeWhy(){
     if(!WHYKEY)return; WHYKEY=null; $('#why').hidden=true; document.documentElement.classList.remove('whyopen');
     if(WHYFROM&&document.body.contains(WHYFROM))WHYFROM.focus({preventScroll:true}); WHYFROM=null;
+  }
+  /* ---------- Match report: post-game stats, model vs what happened, why teams and players did better or worse (postgame.json) ---------- */
+  var PG=null, PGSTATE='idle';
+  function loadPostgame(){
+    if(PGSTATE!=='idle')return; PGSTATE='loading';
+    fetch('postgame.json',{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(d){PG=d;PGSTATE='done';render();refreshWhy();}).catch(function(){PGSTATE='failed';render();});
+  }
+  function pgOf(sp,key){return PG&&PG.games?PG.games[sp+'|'+key]||null:null}
+  function pgNum(v){v=String(v==null?'':v).trim();var t=/^(\d+):(\d\d)$/.exec(v);if(t)return +t[1]+(+t[2])/60;return /^-?\d+(\.\d+)?$/.test(v)?+v:null}
+  function pgBars(r){
+    var a=pgNum(r[1]), b=pgNum(r[2]);
+    var head='<div class="pgl"><b>'+esc(r[1])+'</b><span>'+esc(r[0])+'</span><b>'+esc(r[2])+'</b></div>';
+    if(a==null||b==null||a<0||b<0)return '<div class="pgs">'+head+'</div>';
+    var m=Math.max(a,b)||1, win=r[3]===1?(a>b?'h':b>a?'a':''):r[3]===-1?(a<b?'h':b<a?'a':''):'';
+    return '<div class="pgs">'+head+'<div class="pgb l"><i class="h'+(win==='h'?' on':'')+'" style="width:'+(a/m*100).toFixed(1)+'%"></i></div><div class="pgb"><i class="a'+(win==='a'?' on':'')+'" style="width:'+(b/m*100).toFixed(1)+'%"></i></div></div>';
+  }
+  function pgAv(R,p){var u=photoOf(p.name);return u?'<img class="avatar" src="'+u+'" width="36" height="36" alt="">':crest(p.side?pgCid(R,p.side):'none',p.name,36)}
+  function pgCid(R,sd){return R.sport==='football'?(R[sd+'_id']||'none'):R.sport==='nba'?'nba/'+R[sd]:'none'}
+  var PGV={over:['Did better than expected','pos'],under:['Did worse than expected','neg'],par:['About as expected','']};
+  function reportHTML(sp,key){
+    var R=pgOf(sp,key);
+    if(!R)return PGSTATE==='loading'||PGSTATE==='idle'?'<p class="meta">Loading the match report\u2026</p>':null;
+    var sides=(sp==='football'||sp==='tennis')?['home','away']:['away','home'], nm=function(sd){return R[sd]};
+    var h='<div class="whead"><div><div class="wt" id="whyt">Match report</div><div class="meta">'+esc(R.league_name||SPORTS[sp].lname||'')+' \u00b7 '+esc(dayChip(R.date))+(R.extra?' \u00b7 score after 90 minutes':'')+'</div></div></div>';
+    h+='<div class="pgscore">'+sides.map(function(sd,i){return (i?'<b class="pgn">'+R[sides[0]==='home'?'hs':'as']+'\u2013'+R[sides[0]==='home'?'as':'hs']+'</b>':'')+'<div class="pgt">'+crest(pgCid(R,sd),nm(sd),36)+'<span>'+esc(nm(sd))+'</span></div>'}).join('')+'</div>';
+    if(R.headline)h+='<p class="pghl'+(/^Upset/.test(R.headline)?' up':'')+'">'+esc(R.headline)+'</p>';
+    // model before the start against the result
+    var pre=R.pre||{}, rows='';
+    if(pre.p_home!=null){
+      rows+='<div class="wcr"><span>Chance to win</span><b>'+pc0(pre['p_'+sides[0]])+'</b><b>'+pc0(pre['p_'+sides[1]])+'</b></div>';
+      if(pre.p_draw!=null)rows+='<div class="wcr"><span>Draw</span><b>'+pc0(pre.p_draw)+'</b><span></span></div>';
+    }
+    var unit=sp==='football'?'goals':sp==='tennis'?'sets':'points';
+    if(pre.home!=null)rows+='<div class="wcr"><span>Expected '+unit+'</span><b>'+f1(pre[sides[0]],sp==='football'?2:0)+'</b><b>'+f1(pre[sides[1]],sp==='football'?2:0)+'</b></div>';
+    rows+='<div class="wcr key"><span>Actual '+unit+'</span><b>'+R[sides[0]==='home'?'hs':'as']+'</b><b>'+R[sides[0]==='home'?'as':'hs']+'</b></div>';
+    if(rows)h+='<section><h4>The model before the start, and what happened</h4><div class="wcmp pgc"><div class="wch"><span></span><span>'+esc(surname(nm(sides[0])).slice(0,14))+'</span><span>'+esc(surname(nm(sides[1])).slice(0,14))+'</span></div>'+rows+'</div></section>';
+    if(R.events&&R.events.length)h+='<section><h4>Goals and red cards</h4><div class="wform">'+R.events.map(function(e){return '<div class="wf pge"><b>'+esc(e[0])+'</b><span class="wfo">'+(e[2]==='Own goal'?'Own goal by '+esc(e[3]):esc(e[2])+(e[3]?': '+esc(e[3]):''))+(e[4]?' <small>(assist '+esc(e[4])+')</small>':'')+'<small>'+(e[1]?(e[2]==='Own goal'?'counts for ':'')+esc(nm(e[1])):'')+'</small></span></div>'}).join('')+'</div></section>';
+    if(R.sets&&R.sets.length)h+='<section><h4>Sets</h4><p>'+esc(nm('home'))+' '+R.sets.map(esc).join(', ')+'</p></section>';
+    if(R.stats&&R.stats.length)h+='<section><h4>Match stats</h4><div class="pghead"><span>'+esc(nm(sides[0]))+'</span><span>'+esc(nm(sides[1]))+'</span></div>'+R.stats.map(function(r){return sides[0]==='home'?pgBars(r):pgBars([r[0],r[2],r[1],r[3]])}).join('')+'</section>';
+    // teams
+    h+='<section><h4>Why each '+(sp==='tennis'?'player':'team')+' did better or worse</h4><div class="wtwo">'+sides.map(function(sd){var t=(R.team||{})[sd]||{verdict:'par',reasons:[]},v=PGV[t.verdict]||PGV.par;
+      return '<div><div class="wsub">'+crest(pgCid(R,sd),nm(sd),20)+esc(nm(sd))+'</div><p class="pgv '+v[1]+'">'+v[0]+'</p><ul class="pgr">'+t.reasons.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></div>'}).join('')+'</div></section>';
+    // players
+    var P=R.players||[];
+    ['over','under'].forEach(function(vd){
+      var ps=P.filter(function(p){return p.verdict===vd}); if(!ps.length)return;
+      h+='<section><h4>'+(vd==='over'?'Players who did better than expected':'Players who did worse than expected')+'</h4>'+ps.map(function(p){
+        return '<div class="pgp"><div class="pgph">'+pgAv(R,p)+'<div><b>'+esc(p.name)+'</b><div class="meta">'+esc(p.side?nm(p.side):'')+'</div></div></div>'+
+          '<div class="pgpl">'+p.lines.map(function(l){var a=+l[1],e=+l[2];return '<span class="'+(l[0]===p.key?'k ':'')+(a>e?'up':a<e?'dn':'')+'">'+esc(l[0])+' <b>'+esc(l[1])+'</b> <small>exp '+esc(l[2])+'</small></span>'}).join('')+'</div>'+
+          '<ul class="pgr">'+p.reasons.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></div>'}).join('')+'</section>';
+    });
+    if(R.dnp&&R.dnp.length)h+='<section><h4>Did not play</h4><p class="meta">'+R.dnp.map(function(d){return esc(d[0])+(d[1]?' ('+esc(nm(d[1]))+')':'')}).join(', ')+'. Bookmakers usually void player bets when the player does not take part.</p></section>';
+    if(!P.length&&sp!=='tennis')h+='<section><h4>Players</h4><p class="meta">No player was far from what the model expected'+((R.players||[]).length?'':' (or no player predictions were saved for this game)')+'.</p></section>';
+    h+='<p class="meta wfoot">"Expected" is the model\'s number saved before the start. Reasons come only from the box score and each player\'s recent games (minutes, shots, targets, fouls, shooting).'+(sp==='football'?' ESPN does not publish expected goals (xG), so "goals expected from shots on target" uses the average: about 1 goal for every 3 shots on target.':'')+' One game is mostly luck either way.</p>';
+    return h;
   }
     /* ---------- Model record: frozen predictions marked against real results (scorecard.json) + the walk-forward test headlines ---------- */
   var SC=null, SCSTATE='idle';
@@ -1929,7 +2018,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
       ds.map(function(d){return '<button class="chip" data-pday="'+d+'" aria-pressed="'+(S.pday===d)+'">'+esc(dayChip(d))+'</button>'}).join('')+'</div>';
   }
   function pastDayHTML(d){
-    loadPlog();
+    loadPlog(); loadPostgame();
     var sp=S.sport, rows=pastList(sp).filter(function(x){return x.date===d}), fb=sp==='football', tennis=sp==='tennis';
     if(S.lg&&S.lg!=='all'&&fb)rows=rows.filter(function(x){return x.league===S.lg});
     var q=(S.q||'').toLowerCase(); if(q)rows=rows.filter(function(x){return (x.home+' '+x.away).toLowerCase().indexOf(q)>=0});
@@ -1946,7 +2035,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
       var nm=function(sd){return x[sd]};
       return '<div class="mrow past"><div class="mmeta"><span>Final'+(x.extra?' \u00b7 score after 90 min ('+(x.extra==='pen'?'went to penalties':'went to extra time')+')':'')+(x.void?' \u00b7 not completed':'')+'</span><span>'+esc(x.league_name||SPORTS[sp].lname||'')+'</span></div>'+
         sides.map(function(sd){return '<div class="mline">'+crest(cidp(sd),nm(sd),32)+'<span class="mname">'+esc(nm(sd))+'</span>'+(pr?'<span class="mod" title="model before the start">'+pct1(pr[sd])+'</span>':'')+'<b class="mscore">'+(sd==='home'?hs:as)+'</b></div>'}).join('')+
-        '<div class="mfoot">'+(fb&&pr?'<span>Draw '+pct1(pr.draw)+'</span>':'')+(pick?'<span class="'+(pick===res?'pos':'neg')+'">Model\'s pick: '+esc(pick==='draw'?'draw':nm(pick))+(pick===res?' \u2713':' \u2717')+'</span>':'<span>'+(PLOGSTATE==='loading'?'Loading the model\'s pre-game chances\u2026':'No pre-game chance saved for this one')+'</span>')+'</div></div>';
+        '<div class="mfoot">'+(fb&&pr?'<span>Draw '+pct1(pr.draw)+'</span>':'')+(pick?'<span class="'+(pick===res?'pos':'neg')+'">Model\'s pick: '+esc(pick==='draw'?'draw':nm(pick))+(pick===res?' \u2713':' \u2717')+'</span>':'<span>'+(PLOGSTATE==='loading'?'Loading the model\'s pre-game chances\u2026':'No pre-game chance saved for this one')+'</span>')+'</div>'+(pgOf(sp,x.key)?'<div class="wact">'+whyBtn('r|'+sp+'|'+x.key,'Match report')+'</div>':'')+'</div>';
     }).join('');
     var sum=called?'<article class="card"><div class="meta"><strong>'+esc(dayChip(d))+':</strong> the model\'s pick was right in '+right+' of '+called+' '+nouns()+(called>=1?' ('+Math.round(right/called*100)+'%)':'')+'. Grey numbers are its chances before the start; the scores are final'+(fb?' (90 minutes)':'')+'. One day is mostly luck: see Model record for the long run.</div></article>':'';
     return sum+html;

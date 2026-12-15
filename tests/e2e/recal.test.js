@@ -21,7 +21,7 @@ async function open(b, cal) {
   if (cal) await p.route('**/calibration.json*', r => r.fulfill({ json: cal })); else await p.route('**/calibration.json*', r => r.fulfill({ status: 404, body: '' }));
   await p.goto(URL); await p.waitForSelector('article.card .pct'); await p.waitForTimeout(500); return p;
 }
-const gather = async (p) => { const out = []; for (const st of ['pts','reb','ast']) { await p.click('#stat-chips [data-stat='+st+']'); await p.waitForTimeout(200); out.push(...await p.evaluate(() => [...document.querySelectorAll('article.card[data-key]')].slice(0,12).map(c => ({ name: c.querySelector('.name').innerText, meta: c.querySelector('.meta').innerText, pct: c.querySelector('.pct').innerText, line: parseFloat(c.querySelector('[data-field=line]').value), badges: (c.querySelector('.badges')||{innerText:''}).innerText })))); } await p.click('#stat-chips [data-stat=all]'); return out; };
+const gather = async (p) => { const out = []; for (const st of ['pts','reb','ast']) { await p.click('#stat-chips [data-stat='+st+']'); await p.waitForTimeout(200); out.push(...await p.evaluate(() => [...document.querySelectorAll('article.card[data-key]')].slice(0,12).map(c => ({ game: (c.getAttribute('data-base')||'').split('|')[0], name: c.querySelector('.name').innerText, meta: c.querySelector('.meta').innerText, pct: c.querySelector('.pct').innerText, line: parseFloat(c.querySelector('[data-field=line]').value), badges: (c.querySelector('.badges')||{innerText:''}).innerText })))); } await p.click('#stat-chips [data-stat=all]'); return out; };
 const cardOf = (p, name, label) => p.locator('article.card[data-key]', { hasText: name }).filter({ hasText: label });
 (async () => {
   const b = await chromium.launch();
@@ -33,7 +33,7 @@ const cardOf = (p, name, label) => p.locator('article.card[data-key]', { hasText
   const lab = { pts: 'Points', reb: 'Rebounds', ast: 'Assists', fg3: 'Threes' };
   let checked = 0, good = true, det = [];
   for (const r of now_) {
-    const stat = Object.keys(N2.labels).find(k => r.meta.startsWith(N2.labels[k])); const pl = N2.players.find(x => x.name === r.name && x.stats[stat] && r.meta.includes(`${x.team} ${x.home?'vs':'at'} ${x.opp}`)); if (!pl) continue;
+    const stat = Object.keys(N2.labels).find(k => r.meta.startsWith(N2.labels[k])); const pl = N2.players.find(x => x.name === r.name && x.stats[stat] && (r.game ? x.game === r.game : r.meta.includes(`${x.team} ${x.home?'vs':'at'} ${x.opp}`)));   // by game: a player can have two games on the page if (!pl) continue;
     const s = pl.stats[stat]; const m = /(\d+)%(\+)?/.exec(r.pct); const shown = parseInt(m[1])/100;
     const a = (CAL.sports.nba[stat] && CAL.sports.nba[stat].a) || 0;
     const exp = Math.min(shifted(s.mu, s.alpha, r.line, a, 'over'), 0.9);

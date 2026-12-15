@@ -41,3 +41,13 @@ def get(path: str, ttl: float | None = None, pace: bool = True, **params) -> dic
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(data))
     return data
+
+
+def final_summary(path: str, event, pace: bool = False) -> dict:
+    """A finished game's summary (box score). A copy saved while the game was still on is incomplete (only the
+    players used so far, partial shots), so it is downloaded again when it was not taken after the final whistle."""
+    d = get(f"{path}/summary", pace=pace, event=event)
+    state = d.get("header", {}).get("competitions", [{}])[0].get("status", {}).get("type", {}).get("state")
+    if state != "post":
+        d = get(f"{path}/summary", ttl=0, pace=pace, event=event)
+    return d

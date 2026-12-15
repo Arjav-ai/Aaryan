@@ -33,10 +33,14 @@ def game_entry(sport, g):
         e["p_draw"] = round(sum(grid[i][i] for i in range(n)), 4)
         e["mu_total"] = round(sum(grid[i][j] * (i + j) for i in range(n) for j in range(n)), 3)
         e["p_over25"] = round(sum(grid[i][j] for i in range(n) for j in range(n) if i + j > 2.5), 4)
+        if g.get("xg_home") is not None:                 # each side's expected goals, for the match report
+            e["xg_home"], e["xg_away"] = g["xg_home"], g["xg_away"]
     elif g.get("nba"):
         nb = g["nba"]
         e["p_home"] = round(g["p_home"] if sport == "tennis" else _ml(nb["mu_margin"], nb["sd_margin"]), 4)
         e["mu_total"], e["sd_total"] = nb["mu_total"], nb["sd_total"]
+        if sport != "tennis":                            # expected margin, for the match report's expected points per team
+            e["mu_margin"], e["sd_margin"] = nb.get("mu_margin"), nb.get("sd_margin")
     else:
         return None
     return e
