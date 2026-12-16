@@ -16,6 +16,7 @@ import pandas as pd
 from . import espn
 from . import us_model as M
 from . import evidence as EV
+from . import preview as PV
 from .odds import parse as parse_odds
 from .us_ingest import LEAGUES
 
@@ -101,6 +102,11 @@ def main(league: str):
             mh, ma = gm.expected_points(gm_["home_id"], gm_["away_id"])
             gm_["nba"] = {"mu_home": round(mh, 1), "mu_away": round(ma, 1), "mu_margin": round(mh - ma, 2), "mu_total": round(mh + ma, 1),
                           "sd_margin": M.SD_MARGIN[league], "sd_total": M.SD_TOTAL[league], "home_b2b": 0, "away_b2b": 0, "adj_margin": 0, "adj_notes": []}
+            hl = M.GAME_FIT[league]["half_life"]
+            gm_["preview"] = PV.points_model(gm, gm_["home_id"], gm_["away_id"], 0, 0, M.SD_MARGIN[league], names={"home": gm_.get("home_name") or gm_["home"], "away": gm_.get("away_name") or gm_["away"]},
+                                             league="the NFL" if league == "nfl" else "college football",
+                                             method=PV.NFL_METHOD.format(n=len(done), since=done.date.min().strftime("%B %Y"), hl=f"{round(hl / 30)} months"),
+                                             ignores=PV.NFL_IGNORES if league == "nfl" else PV.CFB_IGNORES)
         except KeyError:
             gm_["nba"] = None; skipped += 1            # a team the model has never seen (e.g. a small-college opponent): props only
         gm_["form"] = {"home": EV.team_form(tg, gm_["home_id"]), "away": EV.team_form(tg, gm_["away_id"])}

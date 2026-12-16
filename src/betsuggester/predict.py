@@ -15,6 +15,7 @@ import pandas as pd
 import requests
 
 from .nba_injury_adjust import KM, live_losses, load_talent
+from . import preview as PV
 from .nba_game_model import SD_MARGIN, SD_TOTAL, GameModel, add_rest, load_games
 from .features import (ABSENCE_WINDOW, FEATURES, ROTATION_MINUTES, absence_numbers, add_features,
                        load_player_games, rotation_snapshot)
@@ -91,6 +92,9 @@ def add_game_predictions(games):
                     "adj_margin": round(dm, 2),
                     "adj_notes": [{"player": n, "team": g["home"], "status": st, "pts": round(-KM * x, 1)} for n, st, x in oh if KM * x >= 0.1]
                                + [{"player": n, "team": g["away"], "status": st, "pts": round(-KM * x, 1)} for n, st, x in oa if KM * x >= 0.1]}
+        g["preview"] = PV.points_model(gm, g["home"], g["away"], hb, ab, SD_MARGIN, dm, g["nba"]["adj_notes"],
+                                       {"home": g.get("home_name") or g["home"], "away": g.get("away_name") or g["away"]}, "the NBA",
+                                       method=PV.NBA_METHOD.format(n=len(gg), since=gg.date.min().strftime("%B %Y")), ignores=PV.NBA_IGNORES)
 
 
 def main():
@@ -198,7 +202,8 @@ def main():
     result = {
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"),
         "data_through": str(last_date.date()),
-        "games": [{**g, "home_name": names[g["home"]], "away_name": names[g["away"]]} for g in games],
+        "games": [{**g, "home_name": names[g["home"]], "away_name": names[g["away"]],
+                   "preview": PV.rename(g.get("preview"), {g["home"]: names[g["home"]], g["away"]: names[g["away"]]})} for g in games],
         "labels": STAT_LABEL, "stats": STATS, "selfcorrect": learned,
         "players": sorted(players.values(), key=lambda p: (p["game"], p["team"], -p["minutes"])),
     }

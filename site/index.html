@@ -1,5 +1,5 @@
 <title>PropFinder</title>
-<meta name="claude:search" content="PropFinder by Clarith AI Labs: a sports betting helper for NBA, NFL, college football, tennis and football. Browse matches and player props with model chances, fair odds and edges, type your bookmaker's line and odds for a verdict, open a Why panel with recent games, form and head-to-head behind each pick, read match reports for finished games (post-game stats, football expected goals and the match story), and track bets and weekly profit. Indigo sportsbook-style app with match tiles, win-chance bars and a market board.">
+<meta name="claude:search" content="PropFinder by Clarith AI Labs: a sports betting helper for NBA, NFL, college football, tennis and football. Browse matches and player props with model chances, fair odds and edges, type your bookmaker's line and odds for a verdict, open a Why panel with recent games, form and head-to-head behind each pick, open a match preview with every factor behind the pick and hot players, read match reports for finished games (post-game stats, football expected goals and the match story), and track bets and weekly profit. Indigo sportsbook-style app with match tiles, win-chance bars and a market board.">
 <link rel="artifact-thumbnail" href="brand/thumb.png">
 <link rel="apple-touch-icon" href="brand/logo-180.png">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -494,7 +494,7 @@ html.vt-back::view-transition-new(root){animation-name:vt-in-back}
 .mk-tw{display:flex;align-items:center;gap:8px;min-width:0}
 .mk-tw .whybtn{padding:4px 10px;min-height:34px;font-size:12px;vertical-align:middle}
 .srl5 .whybtn{margin-left:auto}
-.wact{display:flex;justify-content:flex-start;margin-top:10px;min-width:0}
+.wact{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start;margin-top:10px;min-width:0}
 .wact .whybtn{white-space:normal;text-align:left;max-width:100%}
 .why{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center}
 .why[hidden]{display:none}
@@ -590,6 +590,23 @@ html.whyopen,html.whyopen body{overflow:hidden}
 .pgpl .up b{color:var(--good)} .pgpl .dn b{color:var(--bad)}
 .pgpl .k{font-weight:600}
 .pge b{min-width:46px}
+.pvvs{font-size:13px!important;color:var(--muted);font-weight:600!important;text-align:center;white-space:normal!important}
+.pvp{font:700 22px/1 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--muted)}
+.pvp.on{color:var(--accent)}
+.pvpick{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:12px;background:var(--good-soft);margin:8px 0}
+.pvpick span{font-size:12.5px;color:var(--muted)}
+.pvpick b{font-size:17px;color:var(--good)}
+.pvf{display:flex;flex-direction:column}
+.pvr{padding:9px 0;border-top:1px solid var(--line)}
+.pvr p{margin:4px 0 0;font-size:13.5px;line-height:1.45;color:var(--muted)}
+.pvh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px}
+.pvc{font-size:12.5px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.pvc.h{color:var(--accent);font-weight:600} .pvc.a{color:var(--warn);font-weight:600}
+.pvbar{position:relative;height:6px;border-radius:6px;background:var(--line);margin-top:6px}
+.pvbar::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--muted)}
+.pvbar i{position:absolute;top:0;bottom:0;border-radius:6px}
+.pvbar i.h{background:var(--accent)} .pvbar i.a{background:var(--warn)}
+.pvv{margin:6px 0 0!important}
 .pgst p{margin:0 0 9px;font-size:14.5px;line-height:1.55}
 .pgst p.ev{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;margin:0 0 7px;padding-left:2px}
 .pgst p.ev b{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
@@ -1243,7 +1260,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
       '<article class="card dcard" style="view-transition-name:mhero"><div class="dhead">'+order(m).map(function(sd,i){return (i?'<div class="dvs">'+(isVs(m)?'v':'at')+'</div>':'')+'<div class="dteam">'+vtName(crest(cid(m,sd),tn(m,sd),56),'cr-'+sd)+'<span>'+esc(tn(m,sd))+'</span></div>'}).join('')+'</div>'+
       '<div class="meta dmeta">'+esc(m.league_name||(SPORTS[S.sport].lname||'NBA'))+' \u00b7 '+esc(dayLabel(m))+' '+esc(timeLabel(m))+xg+(m.neutral?' \u00b7 neutral ground, no home advantage':'')+'</div>'+
       (m.rough?'<div class="verdict warn">'+esc(m.rough)+'</div>':'')+
-      ((m.grid||m.nba)?'<div class="wact">'+whyBtn('m|'+m.id+'|'+(m.grid?'1x2':'ml'),'Why these chances?')+'</div>':'')+
+      ((m.grid||m.nba)?'<div class="wact">'+whyBtn('v|'+m.id,'Match preview')+whyBtn('m|'+m.id+'|'+(m.grid?'1x2':'ml'),'Why these chances?')+'</div>':'')+
       (m.cup&&!m.rough?'<div class="meta dmeta">Cup match: chances are for the 90 minutes (what match bets settle on). Managers often rest players in cups, so check the line-ups before player bets.</div>':'')+
       (bets&&!tennis?'<div class="seg" role="group" aria-label="View"><button data-mv="props" aria-pressed="'+(S.mview==='props')+'">Player props</button><button data-mv="bets" aria-pressed="'+(S.mview==='bets')+'">'+(football?'Match bets':'Game bets')+'</button></div>':'')+'</article>';
     if(bets&&S.mview==='bets'&&!football){
@@ -1344,7 +1361,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
     if(!top.length)return h+'<div class="empty" style="padding:14px 0">No game bet beats DraftKings\' price right now.</div>';
     return h+top.map(function(g){
       return '<article class="card"><div class="head"><div class="who"><div class="name">'+esc(g.label)+'</div><div class="meta">'+esc(gname(g.m))+' \u00b7 '+esc(when(g.m))+'</div></div><div class="pct">'+(g.x.capped?'90%+':Math.round(g.x.win*100)+'%')+'<small>chance</small></div></div>'+
-        '<div class="res"><span class="pill">DraftKings '+fmtOdds(g.odds)+'</span><span class="pill">Break-even '+fmtOdds(g.x.be)+'</span>'+edgePill(g.ev)+(g.ev>=0.15?'<span class="pill" style="background:var(--warn-soft);color:var(--warn)">Large gap: check why</span>':'')+'</div><div class="wact">'+whyBtn('m|'+g.m.id+'|'+g.kind,'Why this pick?')+'</div></article>';
+        '<div class="res"><span class="pill">DraftKings '+fmtOdds(g.odds)+'</span><span class="pill">Break-even '+fmtOdds(g.x.be)+'</span>'+edgePill(g.ev)+(g.ev>=0.15?'<span class="pill" style="background:var(--warn-soft);color:var(--warn)">Large gap: check why</span>':'')+'</div><div class="wact">'+whyBtn('m|'+g.m.id+'|'+g.kind,'Why this pick?')+whyBtn('v|'+g.m.id,'Match preview')+'</div></article>';
     }).join('');
   }
   function counts(){
@@ -1707,11 +1724,100 @@ html.whyopen,html.whyopen body{overflow:hidden}
     h+='<p class="meta wfoot">Form and meetings are what already happened. The model rates every team on all its results, weighting recent ones more, so it can disagree with a short run of form.</p>';
     return h;
   }
+  /* ---------- Match preview: the model's pick, every factor it weighed (preview.py), hot players, what it cannot see ---------- */
+  var HOT={nba:[['pts',4],['reb',2],['ast',2],['fg3',1]],football:[['shots',1],['sot',0.6],['goals',0.4]],nfl:[['pass_yds',30],['rush_yds',20],['rec_yds',20]],cfb:[['pass_yds',30],['rush_yds',20],['rec_yds',20]]};
+  function pvCands(m){
+    var ks=m.grid?[['1x2',['home','draw','away']],['tot',['over','under']],['btts',['yes','no']],['hcp',['home','away']]]:[['ml',['home','away']],['spr',['home','away']],['ptot',['over','under']]];
+    var out=[];
+    ks.forEach(function(k){var kind=k[0],line=hasLine(kind)?mLine(m,kind):null;k[1].forEach(function(sl){var e=mEval(m,kind,sl,line);out.push({kind:kind,sel:sl,line:line,e:e,label:mLabel(m,kind,sl,line)})})});
+    return out;
+  }
+  function pvPlayers(m){
+    var defs=HOT[S.sport]; if(!defs||!cur.d.players)return {hot:[],cold:[]};
+    var L=cur.d.labels||{}, hot=[], cold=[];
+    cur.d.players.forEach(function(p){
+      if(String(p.game)!==String(m.id))return;
+      defs.forEach(function(d){
+        var x=p.stats[d[0]]; if(!x||!x.last5||x.last5.length<5)return;
+        var base=x.ssn&&x.ssn[1]>=6?x.ssn[0]:(x.l10&&x.l10.length>=8?avgOf(x.l10):null); if(base==null)return;
+        var a5=avgOf(x.last5), diff=a5-base, z=diff/Math.sqrt(Math.max(base,d[1]));
+        var row={p:p,stat:d[0],label:L[d[0]]||d[0],a5:a5,base:base,mu:x.mu,l5:x.last5,z:z,n:x.ssn&&x.ssn[1]>=6?x.ssn[1]:null};
+        if(diff>=d[1]&&a5>=base*1.25)hot.push(row); else if(-diff>=d[1]&&a5<=base*0.75)cold.push(row);
+      });
+    });
+    var best=function(a,s){var seen={};return a.sort(function(x,y){return s*(y.z-x.z)}).filter(function(r){if(seen[r.p.name])return false;seen[r.p.name]=1;return true})};
+    return {hot:best(hot,1).slice(0,5),cold:best(cold,-1).slice(0,3)};
+  }
+  function pvPlayerHTML(m,r,hot){
+    var p=r.p, beats=r.mu>r.base*1.05, under=r.mu<r.a5*0.9;
+    var verdict=hot?(beats?'The model expects him to stay above his season level tonight.':'The model expects about his season level, not the hot run: short streaks mostly fade.'):
+      (r.mu<r.base*0.95?'The model expects him to stay below his season level tonight.':'The model expects him back near his season level.');
+    return '<div class="pgp"><div class="pgph">'+avatar(p,36)+'<div><b>'+esc(p.name)+'</b><div class="meta">'+esc(p.team)+' \u00b7 '+esc(r.label)+'</div></div></div>'+
+      '<div class="pgpl"><span>Last 5 <b>'+r.l5.join(', ')+'</b></span><span>Avg <b>'+f1(r.a5,1)+'</b></span><span>'+(r.n?'Season':'Last 10')+' <b>'+f1(r.base,1)+'</b></span><span class="k">Model tonight <b>'+f1(r.mu,1)+'</b></span></div>'+
+      '<p class="meta pvv">'+verdict+'</p></div>';
+  }
+  function previewHTML(m){
+    var P=m.preview, nm=function(sd){return tn(m,sd)}, os=order(m), tennis=!!SPORTS[S.sport].mk;
+    var h='<div class="whead"><div><div class="wt" id="whyt">Match preview</div><div class="meta">'+esc(nm(os[0]))+' '+(isVs(m)?'v':'at')+' '+esc(nm(os[1]))+' \u00b7 '+esc(m.league_name||(SPORTS[S.sport].lname||'NBA'))+' \u00b7 '+esc(dayLabel(m))+' '+esc(timeLabel(m))+'</div></div></div>';
+    // who the model makes favourite
+    var fav=null, pw={};
+    if(m.grid||m.nba){
+      var k=m.grid?'1x2':'ml';['home','away'].concat(m.grid?['draw']:[]).forEach(function(sl){pw[sl]=mEval(m,k,sl,null).win});
+      fav=pw.home>=pw.away?'home':'away';
+    }
+    h+='<div class="pgscore">'+os.map(function(sd,i){return (i?'<b class="pgn pvvs">'+(m.grid&&pw.draw!=null?'Draw '+Math.round(pw.draw*100)+'%':(isVs(m)?'v':'at'))+'</b>':'')+'<div class="pgt">'+crest(cid(m,sd),nm(sd),40)+'<span>'+esc(nm(sd))+'</span>'+(pw[sd]!=null?'<b class="pvp'+(sd===fav?' on':'')+'">'+Math.round(pw[sd]*100)+'%</b>':'')+'</div>'}).join('')+'</div>';
+    if(m.rough)h+='<div class="verdict warn">'+esc(m.rough)+'</div>';
+    // the pick
+    var C=(m.grid||m.nba)?pvCands(m):[], priced=C.filter(function(c){return c.e.odds}), best=priced.slice().sort(function(a,b){return b.e.ev-a.e.ev})[0];
+    var F=(P&&P.factors)||[], toward=function(sd){return F.filter(function(f){return f.side&&(f.side===sd?f.pp:-f.pp)>0.5}).map(function(f){return {f:f,v:f.side===sd?f.pp:-f.pp}}).sort(function(a,b){return b.v-a.v})};
+    var pk='';
+    if(fav){
+      var why=toward(fav).slice(0,3);
+      pk+='<p>The model makes <b>'+esc(nm(fav))+'</b> favourites at <b>'+Math.round(pw[fav]*100)+'%</b>'+(P&&P.exp?'. Expected score: '+os.map(function(sd){return esc(nm(sd))+' '+P.exp[sd==='home'?0:1]}).join(', ')+' '+esc(P.unit):'')+'.'+
+        (why.length?' The biggest reasons: '+why.map(function(x){var k=x.f.k;return esc(/^Home|^Players|^Rating|^Surface/.test(k)?k.charAt(0).toLowerCase()+k.slice(1):k)+' (+'+f1(x.v,1)+' pts)'}).join(', ')+'.':'')+'</p>';
+    }
+    var prov=(bookFor(m)||{}).provider||'the bookmaker', provs=/s$/.test(prov)?prov+'\'':prov+'\'s';
+    if(best&&best.e.ev>0.03){
+      var bi=1/best.e.odds;
+      pk+='<div class="pvpick"><span>Best value at '+esc(provs)+' prices</span><b>'+esc(best.label)+'</b><span>Odds '+fmtOdds(best.e.odds)+' \u00b7 model '+fmtPct(best.e)+' vs '+Math.round(bi*100)+'% needed \u00b7 edge '+pc(best.e.ev)+'</span></div>';
+      if(best.kind==='tot'||best.kind==='ptot'||best.kind==='btts'){
+        var tot=P&&P.exp?(P.exp[0]+P.exp[1]):null;
+        pk+='<p class="meta">'+(tot!=null&&best.line!=null?'The model expects about '+f1(tot,1)+' '+esc(P.unit)+' in total against a line of '+fmtLine(best.line)+'. ':'')+'Totals depend on both attacks and both defences together, so look at all four rows below.</p>';
+      }
+      if(best.e.ev>=0.15)pk+='<p class="verdict warn">A gap this large is unusual. Bookmakers often know something the model does not (an injury, a rested star, a line-up change): check the news before betting.</p>';
+      else if(best.kind!=='tot'&&best.kind!=='ptot'&&best.kind!=='btts')pk+='<p class="meta">An edge means the model rates this more likely than the price suggests. It is a model opinion, not a certainty: check team news first.</p>';
+    }else if(priced.length)pk+='<p class="meta">No clear value: the model and '+esc((bookFor(m)||{}).provider||'the bookmaker')+' roughly agree on every market here.</p>';
+    else if(fav)pk+='<p class="meta">No bookmaker prices yet, so no value check: type your odds on the match bets to see the edge.</p>';
+    if(pk)h+='<section><h4>The model\'s pick</h4>'+pk+'</section>';
+    // factors
+    if(F.length){
+      var mx=Math.max.apply(null,F.map(function(f){return Math.abs(f.pp)}).concat([1]));
+      h+='<section><h4>Every factor the model weighed</h4><div class="pvf">'+F.map(function(f){
+        var sd=f.side, v=sd?(sd==='home'?f.pp:-f.pp):0, who=v>0?'home':v<0?'away':null, w=(Math.abs(v)/mx*50).toFixed(1), left=who===os[0];
+        return '<div class="pvr"><div class="pvh"><b>'+esc(f.k)+'</b>'+(who&&Math.abs(v)>=0.1?'<span class="pvc '+who[0]+'">+'+f1(Math.abs(v),1)+' pts '+esc(surname(nm(who)).slice(0,16))+'</span>':'<span class="pvc">no effect on who wins</span>')+'</div>'+
+          '<div class="pvbar"><i class="'+(who||'n')[0]+'" style="'+(left?'right:50%':'left:50%')+';width:'+(who?w:0)+'%"></i></div><p>'+esc(f.txt)+'</p></div>'}).join('')+'</div>'+
+        '<p class="meta">"pts" is how many percentage points of win chance that factor adds for that side: what the chance would lose if the factor were average (or, for home advantage, rest and injuries, absent). Bars to the left help '+esc(nm(os[0]))+', to the right '+esc(nm(os[1]))+'.</p></section>';
+    }
+    // players
+    if(!tennis){
+      var pl=pvPlayers(m);
+      if(pl.hot.length)h+='<section><h4>Hot players</h4><p class="meta">Last 5 games well above their usual level.</p>'+pl.hot.map(function(r){return pvPlayerHTML(m,r,true)}).join('')+'</section>';
+      if(pl.cold.length)h+='<section><h4>Cold players</h4><p class="meta">Last 5 games well below their usual level.</p>'+pl.cold.map(function(r){return pvPlayerHTML(m,r,false)}).join('')+'</section>';
+      if(!pl.hot.length&&!pl.cold.length)h+='<section><h4>Hot players</h4><p class="meta">Nobody in this game is far above or below his usual level over the last 5 games.</p></section>';
+    }
+    h+='<section><h4>Recent form</h4><div class="wtwo">'+os.map(function(sd){return '<div><div class="wsub">'+crest(cid(m,sd),nm(sd),20)+esc(nm(sd))+'</div>'+formHTML(m,sd)+'</div>'}).join('')+'</div></section>';
+    if(P&&P.method)h+='<section><h4>How the model works</h4><p>'+esc(P.method)+'</p></section>';
+    if(P&&P.ignores&&P.ignores.length)h+='<section><h4>What the model does not know</h4><ul class="pgr">'+P.ignores.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul><p class="meta">Check these yourself before betting: they are the usual reasons the model and the bookmaker disagree.</p></section>';
+    if(!P)h+='<p class="meta">A full factor breakdown is not available for this game yet.</p>';
+    h+='<div class="wact">'+whyBtn('m|'+m.id+'|'+(m.grid?'1x2':'ml'),'Model v bookmaker, form and meetings')+'</div>';
+    return h;
+  }
   function whyHTML(key){
     var a=key.split('|');
     if(a[0]==='p'){var r=cur.ROWMAP[a.slice(2).join('|')];return r?propWhyHTML(r,a[1]==='1'):null;}
     if(a[0]==='m'){var m=cur.GAMES[a[1]];return m?gameWhyHTML(m,a[2]):null;}
     if(a[0]==='r')return reportHTML(a[1],a.slice(2).join('|'));
+    if(a[0]==='v'){var g=cur.GAMES[a[1]];return g?previewHTML(g):null;}
     return null;
   }
   function openWhy(key,from){

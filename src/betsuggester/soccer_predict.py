@@ -12,6 +12,7 @@ import pandas as pd
 
 from . import espn
 from . import evidence as EV
+from . import preview as PV
 from .model import fit_calibrated
 from .soccer_ingest import CUPS as CUP_COMPS, LEAGUES as COMPETITIONS, RATINGS_ONLY, is_neutral
 from .soccer_model import DOMESTIC_CUPS, TeamModel, load_matches
@@ -75,6 +76,14 @@ def main():
         g["xg_home"], g["xg_away"] = [round(x, 2) for x in tm.expected_goals(g["home_id"], g["away_id"], g.get("neutral", False), country)]
         g["grid"] = [[round(float(x), 5) for x in row] for row in M]   # grid[home goals][away goals]
         g["known"] = bool(g["home_id"] in tm.idx and g["away_id"] in tm.idx)
+        yr = matches[matches.league == g["league"]]
+        yr = yr[yr.season == yr.season.max()] if len(yr) else yr          # this season's teams in the competition
+        comp = set(yr.home_id) | set(yr.away_id) or {g["home_id"], g["away_id"]}
+        try:
+            g["preview"] = PV.football(tm, g, comp, g["league_name"], country, n_matches=len(matches),
+                                       since=matches.date.min().strftime("%B %Y"))
+        except Exception as e:                    # the preview is extra: never lose the match over it
+            print(f"  preview failed for {g['home']} v {g['away']}: {e!r}")
         if low:
             g["rough"] = f"{low[0]} plays in a lower league the model has no results for, so it is rated as a typical lower-league side: rougher chances."
         kept.append(g)

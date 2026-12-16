@@ -333,3 +333,19 @@ Then:
 - About 1 in 5 reports (smaller leagues and cups) have no shot commentary; they keep the older shots-on-target estimate. When the commentary misses a goal the story says so.
 
 `data/postgame.json` is now about 1.8 MB; it is only downloaded when a past day is opened.
+
+## Match preview (16 Dec 2026)
+
+Every upcoming game with game chances has a **Match preview** button (on the game's page, next to "Why these chances?", and on the best-bet cards). It shows:
+
+- **The favourite** and each side's win chance (and the draw in football), the expected score, and the biggest reasons in percentage points.
+- **The model's pick:** the selection with the biggest edge against DraftKings' prices (match result, totals, both teams to score, handicap/spread), shown only when the edge is above 3%; otherwise "no clear value". An edge of 15% or more carries a warning that the bookmaker probably knows something the model does not (injury, rest, line-up).
+- **Every factor the model weighed**, from `preview.py`, which takes apart the numbers the models already use (nothing changes a prediction). Each factor is set to the league average in turn (home advantage, rest and injuries are removed) and the win chance is recomputed; the difference is what it is worth in this game:
+  - football: each side's attack and defence (rank in its competition this season and % above/below average), home advantage or neutral ground, the shot-numbers adjustment to total goals, lower-league sides in cups;
+  - NBA: each side's offence and defence (rank of 30, points per game above/below average), home court, back-to-backs, players ruled out;
+  - NFL/college: offence, defence, home advantage;
+  - tennis: rating gap with each player's rank among active players, the court-surface layer (men), players with few matches.
+- **Hot and cold players:** last 5 games at least 25% (and a sport-specific amount) above/below their season average, with what the model expects tonight and whether it buys the streak.
+- Recent form, **how the model works** (with the real number of games it learned from) and **what the model does not know** (line-ups and injuries in football, late scratches in the NBA, injuries/QB changes and weather in the NFL, fatigue in tennis).
+
+Test: `tests/e2e/preview.test.js` (108 checks at 390 and 1280 px for football, NBA, NFL and tennis).

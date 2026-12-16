@@ -11,6 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import evidence as EV
+from . import preview as PV
 from . import tennis_model as T
 from .tennis_surface import surface
 
@@ -33,6 +34,7 @@ def main():
         bad = ((done.winner == 1) & (tg.hs <= tg.as_)) | ((done.winner == 2) & (tg.as_ <= tg.hs))
         tg.loc[bad, ["hs", "as_"]] = list(zip((done.winner[bad] == 1).astype(int), (done.winner[bad] == 2).astype(int)))
         tg.loc[bad, "comp"] = tg.loc[bad, "comp"] + " (opponent retired)"
+        active = set(done[done.date >= now - pd.Timedelta(days=365)].p1_id) | set(done[done.date >= now - pd.Timedelta(days=365)].p2_id)
         up = df[(df.state == "pre") & (df.date >= now - pd.Timedelta(hours=1)) & (df.date <= now + pd.Timedelta(days=4))]
         for r in up.itertuples(index=False):
             if elo.n.get(r.p1_id, 0) < MIN_MATCHES or elo.n.get(r.p2_id, 0) < MIN_MATCHES:
@@ -48,7 +50,8 @@ def main():
                           "p_home": round(p, 4), "elo_home": round(elo.rating(r.p1_id)), "elo_away": round(elo.rating(r.p2_id)),
                           "nba": {**mk, "mu_home": 0, "mu_away": 0, "home_b2b": 0, "away_b2b": 0, "adj_margin": 0, "adj_notes": []},
                           "form": {"home": EV.team_form(tg[tg.date < r.date], r.p1_id), "away": EV.team_form(tg[tg.date < r.date], r.p2_id)},
-                          "h2h": EV.meetings(tg[tg.date < r.date], r.p1_id, r.p2_id)})
+                          "h2h": EV.meetings(tg[tg.date < r.date], r.p1_id, r.p2_id),
+                          "preview": PV.tennis(elo, r.p1_id, r.p2_id, surf, tour, {"home": r.p1, "away": r.p2}, active)})
     games.sort(key=lambda g: g["start"])
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps({"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"),
