@@ -21,6 +21,10 @@ def team_ids(predictions="data/predictions_soccer.json") -> set[str]:
         ids |= {g["home_id"], g["away_id"]}
     for o in d["outrights"].values():
         ids |= {t["team_id"] for t in o["teams"]}
+    res = Path("data/results.json")              # finished matches in the past-days view show crests too
+    if res.exists():
+        for x in json.loads(res.read_text()).get("football", []):
+            ids |= {str(x.get("home_id")), str(x.get("away_id"))} - {"None"}
     return ids
 
 
@@ -85,6 +89,14 @@ def fetch_us(league: str, path: str, extra: dict) -> str:
         r = requests.get(f"https://a.espncdn.com/combiner/i?img={img}&w=96&h=96", headers=HEADERS, timeout=30)
         if r.status_code == 200 and len(r.content) > 200:
             dest.write_bytes(r.content); got += 1
+    # teams missing from ESPN's team list (it is paged; bowl opponents can fall off it): try the standard logo address
+    lg_dir = {"nfl": "nfl", "cfb": "ncaa"}.get(league)
+    for tid in sorted(need):
+        dest = out / f"{tid}.png"
+        if lg_dir and not (dest.exists() and dest.stat().st_size > 200):
+            r = requests.get(f"https://a.espncdn.com/combiner/i?img=/i/teamlogos/{lg_dir}/500/{tid}.png&w=96&h=96", headers=HEADERS, timeout=30)
+            if r.status_code == 200 and len(r.content) > 200:
+                dest.write_bytes(r.content); got += 1
     return f"{got} of {len(need)} logos"
 
 

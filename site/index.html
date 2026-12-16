@@ -1011,7 +1011,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
 
   /* ---------- crests ---------- */
   function initials(n){var w=String(n||'').replace(/[^A-Za-z0-9 ]/g,' ').trim().split(/\s+/);return (((w[0]||'')[0]||'')+((w[1]||'')[0]||'')).toUpperCase()}
-  function crest(id,name,size){if(id==='none')return '<span class="crest ph" style="width:'+size+'px;height:'+size+'px">'+esc(initials(name))+'</span>';return '<img class="crest" src="crests/'+esc(id)+'.png" width="'+size+'" height="'+size+'" alt="" loading="lazy" data-n="'+esc(initials(name))+'">'}
+  function crest(id,name,size){var nc=C&&C.football&&C.football.d&&C.football.d.nocrest;if(nc&&/^\d+$/.test(String(id))&&nc.indexOf(String(id))>=0)id='none';if(id==='none')return '<span class="crest ph" style="width:'+size+'px;height:'+size+'px">'+esc(initials(name))+'</span>';return '<img class="crest" src="crests/'+esc(id)+'.png" width="'+size+'" height="'+size+'" alt="" loading="lazy" data-n="'+esc(initials(name))+'">'}
   document.addEventListener('error',function(ev){          // a missing crest becomes an initials badge
     var t=ev.target;
     if(t&&t.tagName==='IMG'&&t.classList&&t.classList.contains('crest')){
@@ -1768,7 +1768,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
     h+='<div class="pgscore">'+os.map(function(sd,i){return (i?'<b class="pgn pvvs">'+(m.grid&&pw.draw!=null?'Draw '+Math.round(pw.draw*100)+'%':(isVs(m)?'v':'at'))+'</b>':'')+'<div class="pgt">'+crest(cid(m,sd),nm(sd),40)+'<span>'+esc(nm(sd))+'</span>'+(pw[sd]!=null?'<b class="pvp'+(sd===fav?' on':'')+'">'+Math.round(pw[sd]*100)+'%</b>':'')+'</div>'}).join('')+'</div>';
     if(m.rough)h+='<div class="verdict warn">'+esc(m.rough)+'</div>';
     // the pick
-    var C=(m.grid||m.nba)?pvCands(m):[], priced=C.filter(function(c){return c.e.odds}), best=priced.slice().sort(function(a,b){return b.e.ev-a.e.ev})[0];
+    var CC=(m.grid||m.nba)?pvCands(m):[], priced=CC.filter(function(c){return c.e.odds}), best=priced.slice().sort(function(a,b){return b.e.ev-a.e.ev})[0];
     var F=(P&&P.factors)||[], toward=function(sd){return F.filter(function(f){return f.side&&(f.side===sd?f.pp:-f.pp)>0.5}).map(function(f){return {f:f,v:f.side===sd?f.pp:-f.pp}}).sort(function(a,b){return b.v-a.v})};
     var pk='';
     if(fav){

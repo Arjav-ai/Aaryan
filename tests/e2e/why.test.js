@@ -54,9 +54,9 @@ const avg = a => a.reduce((x,y)=>x+y,0)/a.length;
     ok(W+'the close button closes it', await p.locator('#why').isHidden());
     // ---- NBA game: Best bets game picks and the match view ----
     await p.click('button[data-tab=matches]'); await p.waitForSelector('.mrow[data-open]');
-    await p.locator('.mrow[data-open]').first().click(); await p.waitForSelector('.dcard .whybtn');
-    const mid = await p.evaluate(() => document.querySelector('.dcard .whybtn').dataset.why.split('|')[1]); const G = NBA.games.find(g => g.id === mid);
-    await p.locator('.dcard .whybtn').click(); await p.waitForSelector('#why:not([hidden])');
+    await p.locator('.mrow[data-open]').first().click(); await p.waitForSelector('.dcard .whybtn[data-why^="m|"]');
+    const mid = await p.evaluate(() => document.querySelector('.dcard .whybtn[data-why^="m|"]').dataset.why.split('|')[1]); const G = NBA.games.find(g => g.id === mid);
+    await p.locator('.dcard .whybtn[data-why^="m|"]').click(); await p.waitForSelector('#why:not([hidden])');
     const gt = await p.locator('#whyb').innerText();
     ok(W+'NBA game panel: predicted score from the model', gt.includes(`${Math.round(G.nba.mu_home)}`) && gt.includes(`${Math.round(G.nba.mu_away)}`) && /Predicted score/.test(gt));
     ok(W+'NBA game panel: last five results for both teams', (await p.locator('.wtwo .wf').count()) === G.form.home.length + G.form.away.length, `${await p.locator('.wtwo .wf').count()}`);
@@ -66,11 +66,11 @@ const avg = a => a.reduce((x,y)=>x+y,0)/a.length;
     await p.keyboard.press('Escape');
     // ---- football match: header and every market ----
     await p.click('button[data-sport=football]'); await p.waitForTimeout(800); await p.click('button[data-tab=matches]'); await p.waitForSelector('.mrow[data-open]');
-    await p.locator('.mrow[data-open]').first().click(); await p.waitForSelector('.dcard .whybtn');
-    const fid = await p.evaluate(() => document.querySelector('.dcard .whybtn').dataset.why.split('|')[1]); const F = FB.games.find(g => g.id === fid);
+    await p.locator('.mrow[data-open]').first().click(); await p.waitForSelector('.dcard .whybtn[data-why^="m|"]');
+    const fid = await p.evaluate(() => document.querySelector('.dcard .whybtn[data-why^="m|"]').dataset.why.split('|')[1]); const F = FB.games.find(g => g.id === fid);
     const sx = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     ok(W+'match view with its Why button never scrolls sideways', sx <= 1, String(sx));
-    await p.locator('.dcard .whybtn').click(); await p.waitForSelector('#why:not([hidden])');
+    await p.locator('.dcard .whybtn[data-why^="m|"]').click(); await p.waitForSelector('#why:not([hidden])');
     const ft = await p.locator('#whyb').innerText();
     ok(W+'football panel: expected goals from the data', ft.includes(F.xg_home.toFixed(2)) && ft.includes(F.xg_away.toFixed(2)));
     const mp = await p.locator('.wcr b').allInnerTexts();
