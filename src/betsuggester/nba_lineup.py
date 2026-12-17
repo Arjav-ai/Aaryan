@@ -174,6 +174,9 @@ def walk(start="2025-11-01", step=14, avail="played"):
 W_MODEL = 0.15
 SD_MARGIN, SD_TOTAL = 14.5, 19.0            # spread of results around the line-up model (walk-forward)
 SD_MARGIN_BLEND, SD_TOTAL_BLEND = 14.1, 18.5  # ... and around the blend
+EARLY_GAP = 4.0     # "Bet early" label: our line-up model differs from the bookmaker's line by this many points or more.
+                    # Opening-line test (nba_open_test): at 4+ the line later moved our way 48-65% of the time (against 19-32%)
+                    # and our side won 54-59% at the early number; a forward trial on the page decides whether it is real.
 RECENT_DAYS = 45                            # a player counts as on the roster if he played for the team this recently
 
 

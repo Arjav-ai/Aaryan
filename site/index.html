@@ -156,6 +156,12 @@ h1{font-family:var(--font-head);font-size:22px;letter-spacing:-.01em;margin:0}
 .crest.ph{display:inline-grid;place-items:center;background:var(--accent-soft);color:var(--accent);font-size:11px;font-weight:700;padding:0}
 .mrow{display:grid;gap:8px;text-align:left;width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer}
 .mmeta{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:12.5px}
+.echip{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--good-soft);color:var(--good);font-weight:700;font-size:11.5px;white-space:nowrap}
+.verdict.early{background:var(--good-soft);color:var(--ink,inherit);margin-top:10px}
+.verdict.early strong{color:var(--good)}
+.verdict.early p{margin:6px 0 0}
+.etab{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;gap:4px 10px;font-size:13px;font-variant-numeric:tabular-nums;margin:8px 0}
+.etab .h{color:var(--muted);font-weight:600}
 .mline{display:flex;align-items:center;gap:10px}
 .mname{flex:1;min-width:0;font-weight:600;font-size:16px;overflow-wrap:anywhere}
 .mpct{font-family:var(--font-head);font-size:20px;font-variant-numeric:tabular-nums}
@@ -708,7 +714,8 @@ html.whyopen,html.whyopen body{overflow:hidden}
       '<strong>The percentage</strong> is the model\'s chance that the player lands on your side of the line. Change the line to the one your bookmaker offers and it recalculates.',
       '<strong>Tested on past games</strong> the model had not seen: when it said 70\u201380% the prop hit about 73% of the time. Above 90% it hit between 86% and 94%, depending on the stat, so this page never shows more than 90%.',
       '<strong>Edge</strong> is the expected profit for every 100 you stake at the odds you typed. A positive number means the odds pay more than the model thinks the bet is worth. It is an estimate, not a promise. The verdict words (strong value 8% and up, some value 3\u20138%, fair price within 3%, poor value, avoid) are my own cut-offs, and a gap over 15% is flagged as suspicious because it more often means the model is missing something than that you have found a bargain.',
-      '<strong>Games:</strong> the game model predicts each team\'s score from attack and defence ratings, home court and back-to-backs. Tested on about 1,000 unseen regular-season games it picked the winner 69% of the time and its chances matched what happened (totals run slightly high). Against DraftKings\' pre-game lines on the same games it did slightly worse (typical margin miss 14.9 points against the bookmaker\'s 14.0) and it added nothing the line did not already contain. Betting every disagreement with the line would have lost about 2% per bet. The model now also adjusts for players ruled out or doubtful; on past games that trimmed the typical margin miss only from 11.65 to 11.54 points (bookmaker 10.93). So treat a gap between this page and your bookmaker as more likely a weakness in this model, which cannot see late injury news or how good a replacement is, than as a bargain.',
+      '<strong>Games:</strong> three steps. Team ratings from results (attack, defence, home court, back-to-backs); then tonight\'s line-up, rating the players available (ESPN injury report) by their recent production and usual minutes; then, when DraftKings has a line, the chances lean 85% on it. Tested on 1,522 unseen games, the line-up step cut the typical margin miss from 11.55 to 11.17 points, but DraftKings\' closing line misses by 11.00 and betting against it lost money, hence the lean.',
+      '<strong>Bet early</strong> label: when our own number differs from DraftKings\' line by 4+ points. On 1,349 past games the line later moved toward our side about twice as often as against it, and our side won 54\u201359% at the early number (52.4% breaks even), but about 50% at the final line. So the label only means something if you bet before the line moves. It is a trial: the Model tab tracks every labelled game.',
       '<strong>Not covered:</strong> the effect of a teammate being out (flagged on the card, not priced in). Top scorers outscored the model by about 0.7 points in testing. Real bookmaker lines have not been back-tested. Games since October 2023 are used (three and a half seasons); adding the two oldest seasons made the predictions slightly better on games the model had not seen.']},
     nfl:{label:'NFL',file:'predictions_nfl.json',tabs:['matches','best','probable'],noun:'game',names:{matches:'Games'},crest:'nfl',byid:true,us:true,lname:'NFL',about:['<strong>The percentage</strong> is the model\'s chance that the player lands on your side of the line. Change the line to the one your bookmaker offers and it recalculates.',
       '<strong>How players are predicted:</strong> an average of his recent games in that role (attempts, carries, targets), adjusted for how much the opposing defence gives up. Tested on 7,400 player-games the model had not seen, its chances matched what happened, but it was only a little better than giving every player in the same role the league average. Receiving yards and rushing yards swing a lot from week to week, so ranges are wide.',
@@ -1119,6 +1126,25 @@ html.whyopen,html.whyopen body{overflow:hidden}
   function timeLabel(g){try{return new Date(g.start).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}catch(e){return ''}}
   function nPlayers(m){return cur.d.players.filter(function(p){return p.game===m.id}).length}
   function startN(p){var x=/(\d+) of last/.exec(p.tag||'');return x?+x[1]:0}
+  /* ---------- "Bet early" (NBA): our line-up model differs from the bookmaker's line by 4+ points (nba_open_test) ---------- */
+  function earlyPick(m){
+    var e=m.early; if(!e)return null;
+    var hc=e.side==='home'?e.line:-e.line, fav=function(x){return tn(m,x>=0?'home':'away')+' by '+f1(Math.abs(x),1)};
+    return {e:e,label:tn(m,e.side)+' '+(hc>0?'+':'')+fmtLine(hc),hc:hc,model:fav(e.model),book:fav(-e.line)};
+  }
+  function earlyTrialTxt(){
+    var t=SC&&SC.sports&&SC.sports.nba&&SC.sports.nba.early; if(!t)return '';
+    if(!t.n)return 'No labelled game has finished yet'+(t.pending?' ('+t.pending+' waiting)':'')+'.';
+    return 'So far the line moved our way in '+t.toward+' of '+t.n+' labelled games (against us in '+t.against+'), and our side won '+t.won+', lost '+t.lost+(t.push?', pushed '+t.push:'')+' at the labelled number.';
+  }
+  function earlyHTML(m){
+    var k=earlyPick(m); if(!k)return ''; loadScorecard();
+    var tr=earlyTrialTxt();
+    return '<div class="verdict early"><strong>Bet early: '+esc(k.label)+'</strong>'+
+      '<p>Our model has '+esc(k.model)+'. '+esc(k.e.provider)+' has '+esc(k.book)+': '+f1(k.e.gap,1)+' points apart.</p>'+
+      '<p>In past games, when the gap was this big the bookmaker usually moved its line toward our number later on, so the early price was the better bet: our side won 54\u201359% of the time at the early number (52.4% breaks even). Once the line has moved, the edge is gone.</p>'+
+      '<p>Only bet it at '+esc(k.label)+' or better, and check the injury news first. This is a trial, not proven yet.'+(tr?' '+esc(tr):'')+'</p></div>';
+  }
   function mrowHTML(m){
     var np=nPlayers(m), pr=matchProbs(m), bk=bookFor(m);
     var nOut=outsOf(m,'home').length+outsOf(m,'away').length;
@@ -1126,7 +1152,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
                :SPORTS[S.sport].mk?'<span>About '+Math.round(m.nba.mu_total)+' games</span><span>Best of '+(m.best_of||3)+(m.surface?' \u00b7 '+m.surface.charAt(0).toUpperCase()+m.surface.slice(1):'')+'</span>'
                :(m.nba?'<span>Predicted '+Math.round(m.nba.mu_away)+' \u2013 '+Math.round(m.nba.mu_home)+'</span>':'')+'<span>'+(nOut?nOut+' ruled out':'No one ruled out')+'</span>';
     return '<button type="button" class="mrow" data-open="'+esc(m.id)+'"'+(S.vtId===m.id&&!S.match?' style="view-transition-name:mhero"':'')+' aria-label="'+esc(tn(m,'away')+' at '+tn(m,'home')+': open')+'">'+
-      '<div class="mmeta"><span>'+esc(timeLabel(m))+'</span><span>'+esc(m.league_name||(SPORTS[S.sport].lname||'NBA'))+(m.neutral?' \u00b7 neutral ground':'')+(m.rough?' \u00b7 rough':'')+'</span></div>'+
+      '<div class="mmeta"><span>'+esc(timeLabel(m))+(m.early?'<span class="echip">Bet early</span>':'')+'</span><span>'+esc(m.league_name||(SPORTS[S.sport].lname||'NBA'))+(m.neutral?' \u00b7 neutral ground':'')+(m.rough?' \u00b7 rough':'')+'</span></div>'+
       order(m).map(function(sd){var cr=crest(cid(m,sd),tn(m,sd),32);if(S.vtId===m.id&&!S.match)cr=vtName(cr,'cr-'+sd);return '<div class="mline">'+cr+'<span class="mname">'+esc(tn(m,sd))+'</span>'+(bk&&bk.ml&&bk.ml[sd]?'<span class="mod" title="'+esc(bk.provider)+' price">'+bk.ml[sd].toFixed(2)+'</span>':'')+(pr?'<b class="mpct">'+pct1(pr[sd])+'</b>':'')+'</div>'}).join('')+
       (pr?'<div class="pbar" aria-hidden="true">'+(m.grid?['home','draw','away']:order(m)).map(function(sd,i){return '<i class="'+(sd==='draw'?'d':(i===0?'a':'b'))+'" style="width:'+(pr[sd]*100).toFixed(1)+'%"></i>'}).join('')+'</div>':'')+
       '<div class="mfoot">'+foot+'<span>'+(SPORTS[S.sport].mk?'':(np?np+' players':'no player data')+' ')+'\u203a</span></div></button>';
@@ -1259,7 +1285,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
     var head='<div><button type="button" class="chip" data-back="1">\u2190 All '+nouns()+'</button></div>'+
       '<article class="card dcard" style="view-transition-name:mhero"><div class="dhead">'+order(m).map(function(sd,i){return (i?'<div class="dvs">'+(isVs(m)?'v':'at')+'</div>':'')+'<div class="dteam">'+vtName(crest(cid(m,sd),tn(m,sd),56),'cr-'+sd)+'<span>'+esc(tn(m,sd))+'</span></div>'}).join('')+'</div>'+
       '<div class="meta dmeta">'+esc(m.league_name||(SPORTS[S.sport].lname||'NBA'))+' \u00b7 '+esc(dayLabel(m))+' '+esc(timeLabel(m))+xg+(m.neutral?' \u00b7 neutral ground, no home advantage':'')+'</div>'+
-      (m.rough?'<div class="verdict warn">'+esc(m.rough)+'</div>':'')+
+      (m.rough?'<div class="verdict warn">'+esc(m.rough)+'</div>':'')+earlyHTML(m)+
       ((m.grid||m.nba)?'<div class="wact">'+whyBtn('v|'+m.id,'Match preview')+whyBtn('m|'+m.id+'|'+(m.grid?'1x2':'ml'),'Why these chances?')+'</div>':'')+
       (m.cup&&!m.rough?'<div class="meta dmeta">Cup match: chances are for the 90 minutes (what match bets settle on). Managers often rest players in cups, so check the line-ups before player bets.</div>':'')+
       (bets&&!tennis?'<div class="seg" role="group" aria-label="View"><button data-mv="props" aria-pressed="'+(S.mview==='props')+'">Player props</button><button data-mv="bets" aria-pressed="'+(S.mview==='bets')+'">'+(football?'Match bets':'Game bets')+'</button></div>':'')+'</article>';
@@ -1798,6 +1824,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
       else if(best.kind!=='tot'&&best.kind!=='ptot'&&best.kind!=='btts')pk+='<p class="meta">An edge means the model rates this more likely than the price suggests. It is a model opinion, not a certainty: check team news first.</p>';
     }else if(priced.length)pk+='<p class="meta">No clear value: the model and '+esc((bookFor(m)||{}).provider||'the bookmaker')+' roughly agree on every market here.</p>';
     else if(fav)pk+='<p class="meta">No bookmaker prices yet, so no value check: type your odds on the match bets to see the edge.</p>';
+    if(m.early)pk=earlyHTML(m)+pk;
     if(pk)h+='<section><h4>The model\'s pick</h4>'+pk+'</section>';
     // factors
     if(F.length){
@@ -1953,7 +1980,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
   var SC=null, SCSTATE='idle';
   function loadScorecard(){
     if(SCSTATE!=='idle')return; SCSTATE='loading';
-    fetch('scorecard.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(d){SC=d;SCSTATE='done';if(S.view==='record')render();refreshWhy();}).catch(function(){SCSTATE='failed';if(S.view==='record')render();refreshWhy();});
+    fetch('scorecard.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(d){SC=d;SCSTATE='done';if(S.view==='record'||(!S.view&&S.match&&cur&&cur.GAMES&&cur.GAMES[S.match]&&cur.GAMES[S.match].early))render();refreshWhy();}).catch(function(){SCSTATE='failed';if(S.view==='record')render();refreshWhy();});
   }
   function pc0(x){return Math.round(x*100)+'%'}
   function calTable(rows,head){
@@ -1981,6 +2008,18 @@ html.whyopen,html.whyopen body{overflow:hidden}
           c+='<p style="margin:0"><strong>'+s.props.n+' player predictions.</strong> At the line nearest the model\'s own number it said "over" '+pc0(s.props.said_over)+' of the time; it happened '+pc0(s.props.happened_over)+'.</p>';
           if(s.props.bins.length)c+=calTable(s.props.bins,'Over chance');
           if(s.props.stats.length)c+='<div class="ctab" style="grid-template-columns:1.2fr .5fr .8fr .8fr"><span class="h">Stat</span><span class="h">Count</span><span class="h">Expected avg</span><span class="h">Actual avg</span>'+s.props.stats.map(function(x){return '<span>'+esc(x.stat)+'</span><span>'+x.n+'</span><span>'+x.expected+'</span><span>'+x.actual+'</span>'}).join('')+'</div>';
+        }
+      }
+      if(s.early){
+        var t=s.early;
+        c+='<div class="mk-title">Bet early trial</div><p style="margin:0">Games labelled <strong>Bet early</strong> (our model and the bookmaker\'s line '+t.gap+'+ points apart). The test: does the line then move toward our side before tip-off? In past games it moved our way about twice as often as against us.</p>';
+        if(!t.n)c+='<p class="hint" style="margin:0">'+(t.pending?t.pending+' labelled game'+(t.pending>1?'s':'')+' waiting to finish.':'No labelled games yet.')+'</p>';
+        else{
+          c+='<p style="margin:0"><strong>'+t.n+' finished.</strong> Line moved our way '+t.toward+', against us '+t.against+', no change '+t.same+' (average '+(t.avg_moved>=0?'+':'')+t.avg_moved+' points for us). Our side at the labelled number: won '+t.won+', lost '+t.lost+(t.push?', pushed '+t.push:'')+'.'+(t.pending?' '+t.pending+' more waiting.':'')+'</p>';
+          c+='<div class="etab"><span class="h">Date</span><span class="h">Pick</span><span class="h">Then</span><span class="h">Moved</span><span class="h">Result</span>'+t.recent.map(function(r){
+            var hc=r.side==='home'?r.line:-r.line, hcc=r.side==='home'?r.close:-r.close, tm=r.side==='home'?r.home:r.away, sg=function(x){return (x>0?'+':'')+fmtLine(x)};
+            return '<span>'+esc(r.date.slice(5))+'</span><span>'+esc(tm)+' '+sg(hc)+'</span><span>'+sg(hcc)+'</span><span>'+(r.moved>0?'+':'')+r.moved+'</span><span>'+esc(r.result)+'</span>'}).join('')+'</div>';
+          if(t.n<30)c+='<div class="meta">Fewer than 30 games: this is mostly luck so far.</div>';
         }
       }
       h+=c+'</article>';

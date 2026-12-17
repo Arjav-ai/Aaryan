@@ -98,6 +98,10 @@ def add_game_predictions(games):
         fm, ft, sdm, sdt = LU.blend(lu_m, lu_t, line)
         mh, ma = (ft + fm) / 2, (ft - fm) / 2
         notes = lu["notes"] if lu else []
+        if line and line.get("spread") is not None and abs(lu_m + float(line["spread"])) >= LU.EARLY_GAP:
+            gap = lu_m + float(line["spread"])            # our margin minus the bookmaker's (spread = home handicap)
+            g["early"] = {"side": "home" if gap > 0 else "away", "line": float(line["spread"]), "model": round(lu_m, 1),
+                          "gap": round(abs(gap), 1), "provider": line.get("provider") or "DraftKings"}
         g["nba"] = {"mu_home": round(mh, 1), "mu_away": round(ma, 1), "mu_margin": round(fm, 2), "mu_total": round(ft, 1),
                     "sd_margin": sdm, "sd_total": sdt, "home_b2b": hb, "away_b2b": ab,
                     "adj_margin": round(fm - team_m, 2), "adj_notes": notes,

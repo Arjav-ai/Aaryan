@@ -401,3 +401,12 @@ line, but it does know which way the opening line will move, which is the edge p
 value). Profit is promising but not yet proven: the error bars (about +/- 3%) are as big as the edge.
 
 Backup of the model before this work: `backups/nba_model_v2/` (commit `eae1960`).
+
+## "Bet early" label, NBA (17 Dec 2026)
+
+When our own line-up model differs from DraftKings' current line by 4+ points (`nba_lineup.EARLY_GAP`), the game gets a
+**Bet early** chip, a box on its page and in its Match preview naming the pick at that number. The prediction log keeps
+the FIRST label for each game (`predlog.merge`/`main`); after the game `predlog.settle_early` saves DraftKings' opening
+and closing lines from ESPN, and `scorecard.early_trial` shows on the Model tab whether the line moved toward our side
+and whether our side covered the labelled number. This is the forward trial of the opening-line test above.
+Checks: `tests/early_check.py`, `tests/e2e/early.test.js`.

@@ -131,6 +131,35 @@ def results_index(conn):
     return idx
 
 
+def early_trial(log, idx):
+    """The "Bet early" forward trial: for each NBA game labelled 'bet early', did DraftKings' line then move toward our
+    side by tip-off, and did our side cover the number we flagged?"""
+    rows, pending = [], 0
+    for e in log["games"].values():
+        x = e.get("early")
+        if e["sport"] != "nba" or not x:
+            continue
+        res = idx.get(f"nba:{e['date']}|{e['home']}")
+        if x.get("close") is None or not res:
+            pending += 1
+            continue
+        s = 1 if x["side"] == "home" else -1
+        moved = (x["line"] - x["close"]) * s                   # points the line moved toward our side (home spread falling = toward home)
+        cover = (float(res["hp"]) - float(res["ap"]) + x["line"]) * s
+        rows.append({"date": e["date"], "home": e["home"], "away": e["away"], "side": x["side"], "line": x["line"], "close": x["close"],
+                     "gap": x.get("gap"), "moved": round(moved, 1), "result": "won" if cover > 0 else "push" if cover == 0 else "lost",
+                     "score": [int(res["ap"]), int(res["hp"])]})
+    rows.sort(key=lambda r: r["date"], reverse=True)
+    n = len(rows)
+    out = {"n": n, "pending": pending, "gap": 4.0, "recent": rows[:15]}
+    if n:
+        out.update(toward=sum(r["moved"] > 0 for r in rows), against=sum(r["moved"] < 0 for r in rows),
+                   same=sum(r["moved"] == 0 for r in rows), avg_moved=round(sum(r["moved"] for r in rows) / n, 2),
+                   won=sum(r["result"] == "won" for r in rows), lost=sum(r["result"] == "lost" for r in rows),
+                   push=sum(r["result"] == "push" for r in rows))
+    return out
+
+
 def main():
     log = json.loads(LOG.read_text()) if LOG.exists() else {"games": {}, "props": {}}
     idx = results_index(connect())
@@ -180,6 +209,8 @@ def main():
                 recs.setdefault(stat, []).append((p_over, 1.0 if pv[stat] > line else 0.0, e["date"] or e["start"][:10]))
                 st = per_stat.setdefault(stat, {"n": 0, "pred": 0.0, "act": 0.0, "mu": 0.0, "y": 0.0})
                 st["n"] += 1; st["pred"] += p_over; st["act"] += 1.0 if pv[stat] > line else 0.0; st["mu"] += mu; st["y"] += float(pv[stat])
+        if sport == "nba":
+            s["early"] = early_trial(log, idx)
         n = len(py)
         if n:
             p = np.clip(np.array(py), 0.001, 0.999); y = np.array(ey)
