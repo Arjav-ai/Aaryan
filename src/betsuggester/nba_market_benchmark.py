@@ -48,7 +48,7 @@ def report(d):
         print(f"  line moved {int(k * 100):2d}% of the way toward our model: typical miss {np.mean(np.abs(d.margin - blend)):.2f}")
     # pretend betting: flat 1 unit at -110 whenever the model disagrees with the line by enough
     print("\nPretend betting on the spread at -110 (bet the side our model prefers when its edge is at least X):")
-    pc = np.array([M.spread(mu, -sp, "home")[0] for mu, sp in zip(d.mu_m, d.spread)])   # our P(home covers) at the market line
+    pc = np.array([M.spread(mu, sp, "home")[0] for mu, sp in zip(d.mu_m, d.spread)])   # our P(home covers) at the market line (spread = home handicap)
     res = d.margin + d.spread                               # >0 home covers
     for thr in (0.0, 0.03, 0.06, 0.10):
         side_home = pc > .5; edge = np.abs(pc - .5); sel = edge >= thr

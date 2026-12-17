@@ -349,3 +349,33 @@ Every upcoming game with game chances has a **Match preview** button (on the gam
 - Recent form, **how the model works** (with the real number of games it learned from) and **what the model does not know** (line-ups and injuries in football, late scratches in the NBA, injuries/QB changes and weather in the NFL, fatigue in tennis).
 
 Test: `tests/e2e/preview.test.js` (108 checks at 390 and 1280 px for football, NBA, NFL and tennis).
+
+## NBA: line-up ratings and the bookmaker blend (17 Dec 2026)
+
+The NBA game model now works in three steps (`src/betsuggester/nba_lineup.py`, wired in `predict.py`):
+
+1. **Team ratings** (unchanged): offence, defence, home court, back-to-backs from results.
+2. **Tonight's line-up**: every player expected to play (latest team, played in the last 45 days, minus ESPN's injury
+   list: out counts fully, doubtful 85%, questionable 50%) is rated by his recent production per minute (points,
+   rebounds, assists, threes, steals, blocks, turnovers, pulled toward a bench player's numbers until he has about 300
+   minutes) and his usual minutes, scaled so the team plays 240. A handful of weights, learnt from past games, turn
+   the two line-ups into points of margin and total. This replaces the old one-number injury adjustment.
+3. **Bookmaker blend**: when DraftKings has a line, the margin and total sit 85% of the way to it.
+
+Walk-forward tests (`python -m betsuggester.nba_lineup 2025-11-01`, games the model had not seen):
+
+| 1,522 games, Nov 2025 - Dec 2026 | margin miss | total miss | who-wins log-loss |
+|---|---|---|---|
+| Team ratings (before) | 11.55 | 15.25 | 0.6105 |
+| With line-up ratings | **11.17** | **15.15** | **0.5894** |
+
+| 1,349 games with DraftKings' line | margin miss | total miss | who-wins log-loss |
+|---|---|---|---|
+| Line-up model | 11.27 | 15.32 | 0.5939 |
+| DraftKings' line | 11.00 | 14.54 | 0.5836 |
+| Blend, 10% / 20% our model | 11.01 / 11.02 | 14.56 / 14.60 | 0.5835 / 0.5837 |
+
+The line is still more accurate than our model, and betting the side our model preferred against the line lost about
+8% per bet (fixed a sign error in `nba_market_benchmark.py`'s pretend-betting section while checking this). So NBA game
+chances now lean 85% on the line, and the page will rarely show a game bet as value. The Why panel and Match preview show
+all three numbers (team ratings, with tonight's line-up, the line). Checks: `tests/nba_lineup_check.py`.

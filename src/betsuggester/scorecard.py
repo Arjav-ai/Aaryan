@@ -30,8 +30,8 @@ STAT_NAMES = {"pass_att": "Pass attempts", "rush_att": "Rush attempts", "rr_yds"
 # Headline results of the walk-forward tests (on games the models had not seen), as written in the README and the page.
 TESTED = {
     "nba": ["Props: when the model said 70-80% the prop hit about 73% of the time (above 90%: 86-94%).",
-            "Games: winner picked 69% of the time over about 1,000 games; typical margin miss 14.9 points vs the bookmaker's 14.0. Bookmaker lines are better.",
-            "Betting every gap against the bookmaker's line would have lost about 2% per bet."],
+            "Games (1,522 games): rating tonight's line-up cut the typical margin miss from 11.55 to 11.17 points; the bookmaker's line misses by 11.00, so it is still better.",
+            "Betting our disagreements with the line lost about 8% per bet, so game chances now lean 85% on DraftKings' line when there is one."],
     "nfl": ["Games (104 games): winner 62% (bookmaker 71%); margin miss 12.3 vs 11.8 points. Bookmaker lines are better.",
             "Props (7,400 player-games): chances matched what happened, but only slightly beat giving every player in a role the league average."],
     "cfb": ["Games (507 games): winner 68% (bookmaker 71%); margin miss 16.0 vs 15.1 points. Bookmaker lines are better.",

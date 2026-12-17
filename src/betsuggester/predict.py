@@ -14,7 +14,9 @@ import numpy as np
 import pandas as pd
 import requests
 
-from .nba_injury_adjust import KM, live_losses, load_talent
+from .nba_injury_adjust import p_out
+from . import nba_lineup as LU
+from .odds import parse as parse_odds
 from . import preview as PV
 from .nba_game_model import SD_MARGIN, SD_TOTAL, GameModel, add_rest, load_games
 from .features import (ABSENCE_WINDOW, FEATURES, ROTATION_MINUTES, absence_numbers, add_features,
@@ -55,8 +57,11 @@ def upcoming_games(days: int = 4) -> list[dict]:   # 4 days: quiet nights (2-3 g
             comp = ev["competitions"][0]["competitors"]
             side = {c["homeAway"]: c["team"]["abbreviation"] for c in comp}
             code = lambda a: ESPN_TO_BBR.get(a, a)
+            b = parse_odds(ev["competitions"][0]) or {}
             games.append({"id": ev["id"], "start": ev["date"], "home": code(side["home"]), "away": code(side["away"]),
-                          "date": pd.Timestamp(ev["date"]).tz_convert("America/New_York").date().isoformat()})
+                          "date": pd.Timestamp(ev["date"]).tz_convert("America/New_York").date().isoformat(),
+                          "_line": {"spread": (b.get("spread") or {}).get("line"), "total": (b.get("total") or {}).get("line"),
+                                    "provider": b.get("provider")} if b.get("spread") else None})
     return games
 
 
@@ -69,32 +74,55 @@ def injury_list() -> dict[str, dict]:
 
 
 def add_game_predictions(games):
-    """Game-level model: expected score for each team -> margin and total (the page turns these into
-    moneyline / spread / total-points chances)."""
+    """Game-level model, three steps:
+    1. team model: each team's usual strength from its results (attack, defence, home court, back-to-backs);
+    2. line-up ratings: adjusted for the players available tonight (ESPN injury list), by their recent production
+       and usual minutes (nba_lineup: margin miss 11.55 -> 11.17 points on 1,522 unseen games);
+    3. bookmaker blend: when DraftKings has a line, the chances sit close to it, keeping a 15% share of our number
+       (the line alone beat every blend in testing, and betting our disagreements with it lost money)."""
     injuries = injury_list()
-    talent = load_talent()
     gg = add_rest(load_games())
     gm = GameModel().fit(gg, asof=pd.Timestamp.today().normalize())
+    P = LU.prepare()
     last = {}
     for r in gg.itertuples(index=False):
         last[r.home] = last[r.away] = r.date
     for g in games:
         d = pd.Timestamp(g["date"])
         hb, ab = (int(t in last and (d - last[t]).days <= 1) for t in (g["home"], g["away"]))
-        mh, ma = gm.expected_points(g["home"], g["away"], hb, ab)
-        # lineup adjustment: talent ruled out tonight moves the margin (home loses -> margin falls, away loses -> margin rises)
-        lh, oh = live_losses(g["home"], injuries, norm, talent)
-        la, oa = live_losses(g["away"], injuries, norm, talent)
-        dm = KM * (la - lh)
-        mh, ma = mh + dm / 2, ma - dm / 2
-        g["nba"] = {"mu_home": round(mh, 1), "mu_away": round(ma, 1), "mu_margin": round(mh - ma, 2), "mu_total": round(mh + ma, 1),
-                    "sd_margin": SD_MARGIN, "sd_total": SD_TOTAL, "home_b2b": hb, "away_b2b": ab,
-                    "adj_margin": round(dm, 2),
-                    "adj_notes": [{"player": n, "team": g["home"], "status": st, "pts": round(-KM * x, 1)} for n, st, x in oh if KM * x >= 0.1]
-                               + [{"player": n, "team": g["away"], "status": st, "pts": round(-KM * x, 1)} for n, st, x in oa if KM * x >= 0.1]}
-        g["preview"] = PV.points_model(gm, g["home"], g["away"], hb, ab, SD_MARGIN, dm, g["nba"]["adj_notes"],
+        th, ta = gm.expected_points(g["home"], g["away"], hb, ab)
+        team_m, team_t = th - ta, th + ta
+        lu = LU.game(P, g["home"], g["away"], team_m, team_t, injuries, norm, p_out)
+        lu_m, lu_t = (lu["m"], lu["t"]) if lu else (team_m, team_t)
+        line = g.pop("_line", None)
+        fm, ft, sdm, sdt = LU.blend(lu_m, lu_t, line)
+        mh, ma = (ft + fm) / 2, (ft - fm) / 2
+        notes = lu["notes"] if lu else []
+        g["nba"] = {"mu_home": round(mh, 1), "mu_away": round(ma, 1), "mu_margin": round(fm, 2), "mu_total": round(ft, 1),
+                    "sd_margin": sdm, "sd_total": sdt, "home_b2b": hb, "away_b2b": ab,
+                    "adj_margin": round(fm - team_m, 2), "adj_notes": notes,
+                    "model_margin": round(lu_m, 2), "model_total": round(lu_t, 1), "team_margin": round(team_m, 2),
+                    "line_used": line, "w_model": LU.W_MODEL if line else 1.0}
+        extras = []
+        if lu:
+            who = ", ".join(f"{n['player']} ({n['status']})" for n in notes[:4])
+            dm_l = lu_m - team_m
+            extras.append({"k": "Tonight's line-up", "dm": dm_l,
+                           "txt": (f"Rates the players available tonight by their recent production and usual minutes. " +
+                                   (f"Missing or doubtful: {who}. " if who else "No one important is listed out. ") +
+                                   f"Moves the expected margin {abs(dm_l):.1f} points from the team ratings.")})
+        if line:
+            dm_b = fm - lu_m
+            prov = line.get("provider") or "The bookmaker"
+            prov_s = prov + ("'" if prov.endswith("s") else "'s")
+            fav = lambda m: f"{g['home'] if m >= 0 else g['away']} by {abs(m):.1f}"
+            extras.append({"k": f"{prov_s} line", "dm": dm_b,
+                           "txt": f"{prov_s} spread has {fav(-float(line['spread']))}. It has been more accurate than our model, so the chances lean "
+                                  f"{int(round((1 - LU.W_MODEL) * 100))}% on it. Our model alone: {fav(lu_m)}."})
+        g["preview"] = PV.points_model(gm, g["home"], g["away"], hb, ab, sdm, 0.0, (),
                                        {"home": g.get("home_name") or g["home"], "away": g.get("away_name") or g["away"]}, "the NBA",
-                                       method=PV.NBA_METHOD.format(n=len(gg), since=gg.date.min().strftime("%B %Y")), ignores=PV.NBA_IGNORES)
+                                       method=PV.NBA_METHOD.format(n=len(gg), since=gg.date.min().strftime("%B %Y")), ignores=PV.NBA_IGNORES,
+                                       extras=extras, exp=[round(mh, 1), round(ma, 1)])
 
 
 def main():

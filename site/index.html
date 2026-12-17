@@ -1713,7 +1713,13 @@ html.whyopen,html.whyopen body{overflow:hidden}
       src+=wrow('Expected margin',esc(tn(m,nb.mu_margin>=0?'home':'away'))+' by '+f1(Math.abs(nb.mu_margin),1));
       src+=wrow('Expected total',f1(nb.mu_total,1));
       if(nb.home_b2b||nb.away_b2b)src+=wrow('Back-to-back',(nb.home_b2b?esc(tn(m,'home')):'')+(nb.home_b2b&&nb.away_b2b?' and ':'')+(nb.away_b2b?esc(tn(m,'away')):'')+' played yesterday');
-      if(nb.adj_notes&&nb.adj_notes.length)src+=wrow('Ruled out',nb.adj_notes.map(function(a){return esc(a.player)+' ('+esc(a.team)+', '+(a.pts>0?'+':'')+a.pts+' pts to their margin)'}).join(', '));
+      if(nb.model_margin!=null){
+        var fv=function(x){return esc(tn(m,x>=0?'home':'away'))+' by '+f1(Math.abs(x),1)};
+        src+=wrow('Team ratings alone',fv(nb.team_margin));
+        src+=wrow('With tonight\'s line-up',fv(nb.model_margin));
+        if(nb.line_used)src+=wrow(esc(nb.line_used.provider||'Bookmaker')+' line',fv(-nb.line_used.spread)+' <small>(the chances lean '+Math.round((1-nb.w_model)*100)+'% on it: it has been more accurate than our model)</small>');
+      }
+      if(nb.adj_notes&&nb.adj_notes.length)src+=wrow('Missing or doubtful',nb.adj_notes.map(function(a){return esc(a.player)+' ('+esc(a.team)+', '+(a.pts>0?'+':'')+a.pts+' pts to their margin)'}).join(', '));
     }
     h+='<section><h4>Where the model\'s number comes from</h4><div class="wtab">'+src+'</div></section>';
     // recent form and meetings
@@ -1756,6 +1762,10 @@ html.whyopen,html.whyopen body{overflow:hidden}
       '<div class="pgpl"><span>Last 5 <b>'+r.l5.join(', ')+'</b></span><span>Avg <b>'+f1(r.a5,1)+'</b></span><span>'+(r.n?'Season':'Last 10')+' <b>'+f1(r.base,1)+'</b></span><span class="k">Model tonight <b>'+f1(r.mu,1)+'</b></span></div>'+
       '<p class="meta pvv">'+verdict+'</p></div>';
   }
+  function pvShort(n){                    // a short name for the factor bars: surname for tennis, nickname for US teams, else the name
+    if(SPORTS[S.sport].mk)return surname(n); n=String(n||''); if(S.sport!=='football'){var w=n.split(' ');return w[w.length-1]}
+    return n.length<=18?n:surname(n);
+  }
   function previewHTML(m){
     var P=m.preview, nm=function(sd){return tn(m,sd)}, os=order(m), tennis=!!SPORTS[S.sport].mk;
     var h='<div class="whead"><div><div class="wt" id="whyt">Match preview</div><div class="meta">'+esc(nm(os[0]))+' '+(isVs(m)?'v':'at')+' '+esc(nm(os[1]))+' \u00b7 '+esc(m.league_name||(SPORTS[S.sport].lname||'NBA'))+' \u00b7 '+esc(dayLabel(m))+' '+esc(timeLabel(m))+'</div></div></div>';
@@ -1794,7 +1804,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
       var mx=Math.max.apply(null,F.map(function(f){return Math.abs(f.pp)}).concat([1]));
       h+='<section><h4>Every factor the model weighed</h4><div class="pvf">'+F.map(function(f){
         var sd=f.side, v=sd?(sd==='home'?f.pp:-f.pp):0, who=v>0?'home':v<0?'away':null, w=(Math.abs(v)/mx*50).toFixed(1), left=who===os[0];
-        return '<div class="pvr"><div class="pvh"><b>'+esc(f.k)+'</b>'+(who&&Math.abs(v)>=0.1?'<span class="pvc '+who[0]+'">+'+f1(Math.abs(v),1)+' pts '+esc(surname(nm(who)).slice(0,16))+'</span>':'<span class="pvc">no effect on who wins</span>')+'</div>'+
+        return '<div class="pvr"><div class="pvh"><b>'+esc(f.k)+'</b>'+(who&&Math.abs(v)>=0.1?'<span class="pvc '+who[0]+'">+'+f1(Math.abs(v),1)+' pts '+esc(pvShort(nm(who))).slice(0,18)+'</span>':'<span class="pvc">no effect on who wins</span>')+'</div>'+
           '<div class="pvbar"><i class="'+(who||'n')[0]+'" style="'+(left?'right:50%':'left:50%')+';width:'+(who?w:0)+'%"></i></div><p>'+esc(f.txt)+'</p></div>'}).join('')+'</div>'+
         '<p class="meta">"pts" is how many percentage points of win chance that factor adds for that side: what the chance would lose if the factor were average (or, for home advantage, rest and injuries, absent). Bars to the left help '+esc(nm(os[0]))+', to the right '+esc(nm(os[1]))+'.</p></section>';
     }

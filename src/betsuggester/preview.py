@@ -115,7 +115,8 @@ def football(tm, g, comp_teams, comp_name, country=None, n_matches=0, since=""):
 
 # ------------------------------------------------------------------ NBA / NFL / college (GameModel: points = base + offence + opponent defence + home + rest)
 def points_model(gm, home, away, hb, ab, sd_margin, adj_margin=0.0, adj_notes=(), names=None, league="NBA", n_label=None,
-                 method="", ignores=()):
+                 method="", ignores=(), extras=(), exp=None):
+    """extras: further steps after the team ratings, each {"k", "dm" (points of home margin), "txt"} (NBA: line-up, bookmaker)."""
     if home not in gm.idx or away not in gm.idx:
         return None
     c, n = gm.reg.coef_, gm.n
@@ -125,7 +126,7 @@ def points_model(gm, home, away, hb, ab, sd_margin, adj_margin=0.0, adj_notes=()
     hc = float(c[2 * n])
     rest_own, rest_opp = (float(c[2 * n + 1]), float(c[2 * n + 2])) if gm.use_rest else (0.0, 0.0)
     mh, ma = gm.expected_points(home, away, hb, ab)
-    margin = mh - ma + adj_margin
+    margin = mh - ma + adj_margin + sum(x["dm"] for x in extras)
     win = lambda m: 0.5 * math.erfc(-m / (sd_margin * math.sqrt(2)))
     P = win(margin)
     nm = names or {"home": home, "away": away}
@@ -157,13 +158,18 @@ def points_model(gm, home, away, hb, ab, sd_margin, adj_margin=0.0, adj_notes=()
         out.append({"k": "Players ruled out", "side": "home" if adj_margin > 0 else "away",
                     "pp": _pp(abs(win(margin) - win(margin - adj_margin))),
                     "txt": f"{who}: moves the expected margin {abs(adj_margin):.1f} points toward {nm['home'] if adj_margin > 0 else nm['away']}."})
-    return {"factors": out, "method": method, "ignores": list(ignores), "unit": "points", "exp": [round(mh, 1), round(ma, 1)]}
+    for x in extras:
+        if abs(x["dm"]) >= 0.05:
+            out.append({"k": x["k"], "side": "home" if x["dm"] > 0 else "away", "pp": _pp(abs(win(margin) - win(margin - x["dm"]))), "txt": x["txt"]})
+    return {"factors": out, "method": method, "ignores": list(ignores), "unit": "points", "exp": exp or [round(mh, 1), round(ma, 1)]}
 
 
-NBA_METHOD = ("The model rates each team's offence and defence from {n:,} regular-season games since {since}, with recent games "
-              "counting more (a game two months ago counts half). It adds home court and back-to-backs, nudges scoring to the "
-              "league's level over the last five weeks, then moves the margin for players ruled out on ESPN's injury report "
-              "(by how much each one usually adds). Win, spread and total chances come from the expected margin and total.")
+NBA_METHOD = ("Three steps. 1) Team ratings: offence and defence from {n:,} regular-season games since {since}, recent games "
+              "counting more, plus home court and back-to-backs. 2) Tonight's line-up: the players available (ESPN's injury "
+              "report) rated by their recent points, rebounds, assists, threes, steals, blocks and turnovers per minute and their "
+              "usual minutes. 3) When DraftKings has a line, the chances lean 85% on it: in testing on 1,247 games the line was "
+              "more accurate than our model, and betting against it lost money. Win, spread and total chances come from the "
+              "expected margin and total.")
 NBA_IGNORES = ["Late scratches and rest days announced after this page was refreshed", "Motivation (tanking, resting stars late in the season)",
                "Travel and time zones beyond back-to-backs"]
 NFL_METHOD = ("The model rates each team's offence and defence from {n:,} games since {since}, with recent games counting more "
