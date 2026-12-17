@@ -410,3 +410,23 @@ the FIRST label for each game (`predlog.merge`/`main`); after the game `predlog.
 and closing lines from ESPN, and `scorecard.early_trial` shows on the Model tab whether the line moved toward our side
 and whether our side covered the labelled number. This is the forward trial of the opening-line test above.
 Checks: `tests/early_check.py`, `tests/e2e/early.test.js`.
+
+## Line-up check, football and NBA (17 Dec 2026)
+
+A **Check line-ups** button on each football and NBA match page (Player props view). On a click the page asks Claude, on the
+viewer's own Claude account and with web search, for the line-ups and team news of that match. Claude labels each of our
+players (football: start / bench / out / unknown; NBA: start / play / doubtful / out / unknown) and lists its sources.
+Only that match page's player-prop numbers change; every other view keeps the original model numbers.
+"Show original numbers" switches back without a new search.
+
+Adjustment rules. These are judgement, **not back-tested**, and the page says so:
+- Football: f = the player's start rate over his last 10 (from "Started N of last 10"; clamped to 0.3 to 1). A substitute
+  appearance is taken to be worth 30% of a start. Starter: expected value x 1/(f + 0.3(1 - f)), capped at x2.5.
+  Substitute: x 0.3/(f + 0.3(1 - f)). A substitute goalkeeper's saves: x 0.02. Out: the player is removed.
+- NBA: out players are removed. Their expected minutes are shared among the rest of their team, in proportion to
+  each player's minutes, capped at 40. Each stat is scaled by new minutes / old minutes. Doubtful players get a badge only.
+- "unknown" leaves a player unchanged.
+
+Each check uses the viewer's Claude usage and is slow (30 s to 2 min). The answer is cached for 10 minutes, and "Check again" forces a new search.
+Where Claude or web search is not available, the button explains why and nothing changes. Test: `tests/e2e/lineup.test.js`
+(fakes Claude's answer).
