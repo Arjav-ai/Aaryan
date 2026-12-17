@@ -1164,6 +1164,19 @@ html.whyopen,html.whyopen body{overflow:hidden}
     if(x&&x.state==='done'&&x.on&&S.match===r.p.game&&!S.view)return x.rows.hasOwnProperty(base)?x.rows[base]:r;
     return r;
   }
+  function gameOf(id){
+    var m=cur&&cur.GAMES[id]; if(!m)return m;
+    var x=LU[S.sport+'|'+id];
+    return (x&&x.state==='done'&&x.on&&x.game&&S.match===id&&!S.view)?x.game:m;
+  }
+  function luGameTxt(m,x){
+    var fav=function(v){return tn(m,v>=0?'home':'away')+' by '+f1(Math.abs(v),1)};
+    if(!x.game)return 'Game bets: no change. Nobody whose status changed moves the expected margin or total by 0.1 points or more.';
+    var g=x.game.lu;
+    return 'Game bets: expected margin '+fav(g.m0)+' \u2192 '+fav(x.game.nba.mu_margin)+', total '+f1(g.t0,1)+' \u2192 '+f1(x.game.nba.mu_total,1)+' ('+
+      g.moved.map(function(v){var own=v.home?v.dm:-v.dm;return v.name+' '+(v.s==='out'?'out':'playing')+' '+(own>=0?'+':'\u2212')+f1(Math.abs(own),1)+' for his team'}).join(', ')+
+      '). Each effect is from the line-up ratings tested on 1,522 past games. '+(bookFor(m)?bookFor(m).provider+'\'s grey prices are from the last update and may already have moved.':'');
+  }
   function luPrompt(m,ps){
     var fb=S.sport==='football', by={};
     ps.forEach(function(p){var t=p.home?tn(m,'home'):tn(m,'away');(by[t]=by[t]||[]).push(p.name)});
@@ -1204,8 +1217,23 @@ html.whyopen,html.whyopen body{overflow:hidden}
         rows[base]={base:base,p:p,stat:s,unit:r.unit,mu:mu,avg10:r.avg10,last5:r.last5,d:dist(mu,x.alpha),lu:{s:st[p.name],k:f}};
       });
     });
+    /* NBA game bets: add each changed player's what-if effect on the home margin and the total (nba_lineup, saved by the
+       daily update). The bookmaker's line is from that update too, so the blend moves by the full effect. */
+    var game=null;
+    if(!fb&&m.nba&&m.nba.whatif){
+      var wi=m.nba.whatif, dm=0, dt=0, moved=[];
+      ps.forEach(function(p){
+        var e=wi[p.name], s=st[p.name], v=e?(s==='out'?e.sit:((s==='start'||s==='play')?e.play:null)):null; if(!v)return;
+        dm+=v[0]; dt+=v[1]; if(Math.abs(v[0])>=0.1||Math.abs(v[1])>=0.1)moved.push({name:p.name,s:s,dm:v[0],dt:v[1],home:p.home});
+      });
+      if(moved.length){
+        var nb=Object.assign({},m.nba), mm=nb.mu_margin+dm, tt=nb.mu_total+dt;
+        nb.mu_margin=Math.round(mm*100)/100; nb.mu_total=Math.round(tt*10)/10; nb.mu_home=Math.round((tt+mm)/2*10)/10; nb.mu_away=Math.round((tt-mm)/2*10)/10;
+        game=Object.assign({},m,{nba:nb}); game.lu={dm:dm,dt:dt,moved:moved,m0:m.nba.mu_margin,t0:m.nba.mu_total};
+      }
+    }
     var src=(res&&Array.isArray(res.sources)?res.sources:[]).filter(function(x){return x&&/^https:\/\//.test(String(x.url||''))}).slice(0,5);
-    return {state:'done',on:true,at:Date.now(),official:!!(res&&res.official===true),summary:String(res&&res.summary||'').slice(0,300),st:st,rows:rows,sources:src};
+    return {state:'done',on:true,at:Date.now(),official:!!(res&&res.official===true),summary:String(res&&res.summary||'').slice(0,300),st:st,rows:rows,game:game,sources:src};
   }
   function luCheck(m){
     var key=S.sport+'|'+m.id, old=LU[key];
@@ -1236,7 +1264,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
   function luHTML(m){
     if(!luAvail())return '';
     var x=LU[S.sport+'|'+m.id], fb=S.sport==='football', btn=function(lab,a,cls){return '<button type="button" class="whybtn'+(cls?' '+cls:'')+'" data-lu="'+a+'">'+lab+'</button>'};
-    if(!x)return '<div class="lucard"><div class="luhead"><div><strong>Line-up check</strong><p>Claude searches the web for '+(fb?'the starting XIs and team news':'who is starting and who is out')+', then the player chances below are worked out again for this '+noun()+' only.</p></div>'+btn('Check line-ups','go','lubtn')+'</div></div>';
+    if(!x)return '<div class="lucard"><div class="luhead"><div><strong>Line-up check</strong><p>Claude searches the web for '+(fb?'the starting XIs and team news':'who is starting and who is out')+', then the player chances'+(fb?'':' and game chances')+' are worked out again for this '+noun()+' only.</p></div>'+btn('Check line-ups','go','lubtn')+'</div></div>';
     if(x.state==='loading')return '<div class="lucard" aria-live="polite"><div class="luhead"><div><strong>Checking line-ups\u2026</strong><p>Claude is searching the web. This usually takes 30 seconds to 2 minutes.</p></div>'+btn('Stop','stop')+'</div></div>';
     if(x.state==='error')return '<div class="lucard bad" role="status"><div class="luhead"><div><strong>Line-up check</strong><p>'+esc(x.msg)+'</p></div>'+btn('Try again','go','lubtn')+'</div></div>';
     var cats=fb?[['start','starting'],['bench','on the bench'],['out','not playing'],['unknown','not found']]:[['start','starting'],['play','playing'],['doubtful','doubtful'],['out','out'],['unknown','not found']];
@@ -1246,7 +1274,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
       '<p>'+(x.official?'Official line-ups':'Not official yet: predicted line-ups and team news')+', checked at '+esc(t)+'. '+esc(tally)+'.</p></div>'+
       (x.on?btn('Show original numbers','off'):btn('Use line-ups','on','lubtn'))+'</div>'+
       (x.summary?'<p class="lusum">'+esc(x.summary)+'</p>':'')+
-      (x.on?'<p class="lusum">'+(fb?'Starters get more, substitutes less, and players not in the squad are removed.':'Players who are out are removed and their minutes are shared among the rest of their team.')+' The rest of the page is unchanged. These adjustments are a sensible rule of thumb, not tested on past '+nouns()+' yet.</p>':'')+
+      (x.on?'<p class="lusum">'+(fb?'Player props: starters get more, substitutes less, and players not in the squad are removed. Match bets are unchanged.':'Player props: players who are out are removed and their minutes are shared among the rest of their team.')+' This prop rule is a sensible rule of thumb, not tested on past '+nouns()+' yet. The rest of the page is unchanged.</p>'+(fb?'':'<p class="lusum">'+esc(luGameTxt(m,x))+'</p>'):'')+
       (x.err?'<p class="lusum">'+esc(x.err)+'</p>':'')+
       (x.sources.length?'<p class="lusrc">Sources: '+x.sources.map(function(s){return '<a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+esc(s.title||s.url)+'</a>'}).join(' \u00b7 ')+'</p>':'')+
       '<div class="wact">'+btn('Check again','go')+'</div></div>';
@@ -1401,9 +1429,9 @@ html.whyopen,html.whyopen body{overflow:hidden}
       (m.cup&&!m.rough?'<div class="meta dmeta">Cup match: chances are for the 90 minutes (what match bets settle on). Managers often rest players in cups, so check the line-ups before player bets.</div>':'')+
       (bets&&!tennis?'<div class="seg" role="group" aria-label="View"><button data-mv="props" aria-pressed="'+(S.mview==='props')+'">Player props</button><button data-mv="bets" aria-pressed="'+(S.mview==='bets')+'">'+(football?'Match bets':'Game bets')+'</button></div>':'')+'</article>';
     if(bets&&S.mview==='bets'&&!football){
-      var nb=m.nba, os=isVs(m)?['home','away']:['away','home'];
-      return head+(bookFor(m)?'<p class="hint">Grey odds are '+esc(bookFor(m).provider)+'\' prices from ESPN (free). Yours may differ: type them in the box to use yours instead.</p>':'')+'<p class="hint">'+(SPORTS[S.sport].mk?'Match winner from Elo ratings; games from a simulation corrected to past results. Chances far from the middle of the range are rougher. ':'Chances from the game model: it predicts each team\'s score ('+Math.round(nb.mu_away)+' \u2013 '+Math.round(nb.mu_home)+'). '+(SPORTS[S.sport].us?'':'It already counts players ruled out or doubtful (listed below) but cannot know late news. '))+'Type the odds you are offered to see the edge.</p>'+adjHTML(m)+'<article class="card" data-mcard="'+esc(m.id)+'">'+
-        marketHTML(m,'ml',mkw('ml','Moneyline'),os)+marketHTML(m,'spr',mkw('spr','Spread'),os)+marketHTML(m,'ptot',mkw('ptot','Total points'),['over','under'])+(m.sets?marketHTML(m,'tsets','Total sets',['over','under'])+marketHTML(m,'wset','To win at least one set',['home','away']):'')+'</article>';
+      var mg=gameOf(m.id), nb=mg.nba, os=isVs(m)?['home','away']:['away','home'];
+      return head+(bookFor(m)?'<p class="hint">Grey odds are '+esc(bookFor(m).provider)+'\' prices from ESPN (free). Yours may differ: type them in the box to use yours instead.</p>':'')+'<p class="hint">'+(SPORTS[S.sport].mk?'Match winner from Elo ratings; games from a simulation corrected to past results. Chances far from the middle of the range are rougher. ':'Chances from the game model: it predicts each team\'s score ('+Math.round(nb.mu_away)+' \u2013 '+Math.round(nb.mu_home)+'). '+(SPORTS[S.sport].us?'':'It already counts players ruled out or doubtful (listed below) but cannot know late news. '))+'Type the odds you are offered to see the edge.</p>'+luHTML(m)+adjHTML(m)+'<article class="card" data-mcard="'+esc(m.id)+'">'+
+        marketHTML(mg,'ml',mkw('ml','Moneyline'),os)+marketHTML(mg,'spr',mkw('spr','Spread'),os)+marketHTML(mg,'ptot',mkw('ptot','Total points'),['over','under'])+(m.sets?marketHTML(m,'tsets','Total sets',['over','under'])+marketHTML(m,'wset','To win at least one set',['home','away']):'')+'</article>';
     }
     if(football&&S.mview==='bets'){
       return head+(bookFor(m)?'<p class="hint">Grey odds are '+esc(bookFor(m).provider)+'\' prices from ESPN (free). Yours may differ: type them in the box to use yours instead.</p>':'')+'<p class="hint">Chances from the match model. Type the odds you are offered on any option to see the edge.</p><article class="card" data-mcard="'+esc(m.id)+'">'+marketHTML(m,'1x2','Result',['home','draw','away'])+marketHTML(m,'hcp','Handicap',['home','away'])+
@@ -1589,7 +1617,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
       b.ty='prop';b.gk=gameKey(g);b.gs=Date.parse(g.start)||null;b.pl=r.p.name;b.st=r.stat;b.sd=side;b.p=mo.win;b.pr=pr.win;b.pp=pr.push;
       b.lab=r.p.name+' '+side+' '+fmtLine(st.line)+' '+r.unit.toLowerCase();b.gl=gname(g)+' \u00b7 '+dayLabel(g);
     }else if(t==='m'){
-      var q=key.split('|'), m=cur.GAMES[q[1]]; if(!m)return null;
+      var q=key.split('|'), m=gameOf(q[1]); if(!m)return null;
       var pr2=gameProb(m,q[2],q[3],st.line), mo2=money(pr2.win,pr2.push,st.odds);
       b.ty='game';b.gk=gameKey(m);b.gs=Date.parse(m.start)||null;b.kd=q[2];b.se=q[3]; if(q[2]==='tsets')b.ln=m.sets.line;b.p=mo2.win;b.pr=pr2.win;b.pp=pr2.push;
       b.lab=mLabel(m,q[2],q[3],st.line);b.gl=gname(m)+' \u00b7 '+dayLabel(m);
@@ -1963,7 +1991,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
   function whyHTML(key){
     var a=key.split('|');
     if(a[0]==='p'){var r=rowOf(a.slice(2).join('|'));return r?propWhyHTML(r,a[1]==='1'):null;}
-    if(a[0]==='m'){var m=cur.GAMES[a[1]];return m?gameWhyHTML(m,a[2]):null;}
+    if(a[0]==='m'){var m=gameOf(a[1]);return m?gameWhyHTML(m,a[2]):null;}
     if(a[0]==='r')return reportHTML(a[1],a.slice(2).join('|'));
     if(a[0]==='v'){var g=cur.GAMES[a[1]];return g?previewHTML(g):null;}
     return null;
@@ -2594,13 +2622,13 @@ html.whyopen,html.whyopen body{overflow:hidden}
       if(typ){host.querySelector('.sres').innerHTML=sresHTML(r,e);host.querySelector('.srl5').innerHTML=l5HTML(r,e);host.querySelector('.oth').innerHTML=othHTML(r,true);host.querySelector('.vbox').innerHTML=verdictHTML(r,true);}
       else{host.querySelector('.pct').innerHTML=pctHTML(e);host.querySelector('.res').innerHTML=resHTML(r,e);host.querySelector('.oth').innerHTML=othHTML(r,false);host.querySelector('.vbox').innerHTML=verdictHTML(r,false);host.querySelector('.l5').innerHTML=l5HTML(r,e);}
     }else if(f==='modds'){                              // match market odds
-      var opt=inp.closest('.opt'), m=cur.GAMES[opt.dataset.mid], kind=opt.dataset.kind, sel=opt.dataset.sel, key=opt.dataset.key;
+      var opt=inp.closest('.opt'), m=gameOf(opt.dataset.mid), kind=opt.dataset.kind, sel=opt.dataset.sel, key=opt.dataset.key;
       var line=hasLine(kind)?mLine(m,kind):null;
       if(v==null)delete S.rows[key]; else S.rows[key]={odds:v,line:line};
       save(); logPrice('m|'+key); var e2=mEval(m,kind,sel,line);
       opt.querySelector('.oedge').innerHTML=oedgeHTML(m,kind,sel,e2); opt.querySelector('input').placeholder=e2.book?fmtOdds(e2.odds):'Odds';
     }else if(f==='mline'){                              // handicap / total line
-      var mk=inp.closest('.mk'), m2=cur.GAMES[mk.dataset.mid], k2=mk.dataset.kind, lk='ML|'+m2.id+'|'+k2;
+      var mk=inp.closest('.mk'), m2=gameOf(mk.dataset.mid), k2=mk.dataset.kind, lk='ML|'+m2.id+'|'+k2;
       var lv=parseFloat(String(inp.value).replace(',','.'));
       if(isNaN(lv))delete S.rows[lk]; else S.rows[lk]={line:lv};
       save();

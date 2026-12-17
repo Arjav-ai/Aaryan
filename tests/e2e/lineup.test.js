@@ -97,7 +97,9 @@ async function muOf(p, name) {
     const home = D.players.filter(p => p.game === g.id && p.home && p.stats.pts).sort((a, b) => b.minutes - a.minutes);
     const OUT = home[0], T = home[1];
     const ans = { official: false, summary: 'Star ruled out with a sore knee.', players: { [OUT.name]: 'out', [T.name]: 'start' }, sources: [] };
+    g.nba.whatif = { [OUT.name]: { sit: [-3.0, -2.0] }, [T.name]: { sit: [-1, -1], play: [0.4, 0.2] } };   // T: home, questionable-like
     const ctx = await b.newContext({ viewport: { width: 1280, height: 860 } });
+    await ctx.route('**/predictions.json*', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify(D) }));
     await ctx.addInitScript(fake, false);
     await ctx.addInitScript(a => { window.__LUANS = a; }, ans);
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e)));
@@ -119,6 +121,33 @@ async function muOf(p, name) {
     ok('NBA: the other team is unchanged', bA != null && (await muOf(p, away.name)) === bA);
     const ct = (await p.locator('.lucard').innerText()).replace(/\s+/g, ' ');
     ok('NBA: card says predicted (not official) and 1 out', ct.includes('Not official yet') && ct.includes('1 out') && ct.includes('minutes are shared'), ct);
+    // game bets move by the what-if effects: margin -3.0 + 0.4 = -2.6, total -2.0 + 0.2 = -1.8
+    const ct2 = (await p.locator('.lucard').innerText()).replace(/\s+/g, ' ');
+    ok('NBA: card explains the game-bet change', ct2.includes('Game bets: expected margin') && ct2.includes(OUT.name + ' out') && ct2.includes('3 for his team') && ct2.includes(T.name + ' playing'), ct2);
+    await p.click('[data-mv=bets]'); await p.waitForTimeout(400);
+    ok('NBA: line-up card also shows on Game bets', (await p.locator('.lucard.on').count()) === 1);
+    const ml = async () => parseFloat(await p.locator('.mk[data-kind=ml] .opt[data-sel=home] .opct').innerText());
+    const tot = async () => (await p.locator('.mk[data-kind=ptot] .opt[data-sel=over] .opct').innerText());
+    const hAfter = await ml(), oAfter = await tot();
+    const hint = await p.locator('.hint').filter({ hasText: 'predicts each team' }).innerText();
+    const expM = g.nba.mu_margin - 2.6, expT = g.nba.mu_total - 1.8;
+    ok('NBA: predicted score uses the adjusted margin and total', hint.includes(Math.round(Math.round((expT - expM) / 2 * 10) / 10) + ' \u2013 ' + Math.round(Math.round((expT + expM) / 2 * 10) / 10)), hint);
+    await p.click('[data-lu=off]'); await p.waitForTimeout(300);
+    const hBefore = await ml(), oBefore = await tot();
+    ok('NBA: home win chance falls with the star out', hAfter < hBefore, `${hBefore} -> ${hAfter}`);
+    ok('NBA: total over chance falls too', parseFloat(oAfter) < parseFloat(oBefore), `${oBefore} -> ${oAfter}`);
+    await p.click('[data-lu=on]'); await p.waitForTimeout(300);
+    ok('NBA: switching back on restores the adjusted chance', (await ml()) === hAfter);
+    // why panel for the moneyline uses the adjusted game
+    await p.locator('.mk[data-kind=ml] [data-why]').first().click(); await p.waitForSelector('#why:not([hidden])'); await p.waitForTimeout(200);
+    const why = (await p.locator('#whyb').innerText()).replace(/\s+/g, ' ');
+    const fav = expM >= 0 ? (g.home_name || g.home) : (g.away_name || g.away);
+    ok('NBA: Why panel shows the adjusted margin', why.includes('Expected margin ' + fav + ' by ' + String(+Math.abs(expM).toFixed(1))), why.slice(0, 400));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    // the game list keeps the original chances
+    await p.click('[data-back]'); await p.waitForTimeout(400);
+    const listPct = await p.locator(`.mrow[data-open="${g.id}"] .mpct`).allInnerTexts();
+    ok('NBA: game list keeps the original chances', listPct.join(' ').includes(Math.round(hBefore) + '%'), listPct.join(' ') + ' vs ' + hBefore);
     ok('NBA: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
   }

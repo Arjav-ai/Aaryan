@@ -234,7 +234,27 @@ def game(P, home, away, mu_m, mu_t, injuries, norm, p_out):
             m2, _ = _row(P, mu_m, mu_t, F(r2) if side == "home" else fh, F(r2) if side == "away" else fa)
             notes.append({"player": p, "team": home if side == "home" else away, "status": status, "pts": round(m - m2 if side == "home" else m2 - m, 1)})
     notes.sort(key=lambda x: x["pts"])
-    return {"m": m, "t": t, "injury_dm": m - m_full, "notes": [n for n in notes if n["pts"] <= -0.1]}
+    # What-if per player, for the page's line-up check: how the home margin and the total move if he sits (from tonight's
+    # chance he plays down to 0) or plays for sure (up to 1). Effects of several players are added on the page.
+    whatif = {}
+    for side, r in (("home", rh), ("away", ra)):
+        for i, (p, w, status) in enumerate(r):
+            e = {}
+            for key, nw in (("sit", 0.0), ("play", 1.0)):
+                if (key == "sit" and w <= 0) or (key == "play" and w >= 1):
+                    continue
+                r2 = [(q, nw if j == i else ww, s) for j, (q, ww, s) in enumerate(r)]
+                if sum(1 for _, ww, _ in r2 if ww > 0) < 5:
+                    continue
+                m2, t2 = _row(P, mu_m, mu_t, F(r2) if side == "home" else fh, F(r2) if side == "away" else fa)
+                dm = m2 - m
+                # a player sitting never helps his own team (small reversed effects are noise from bench-level ratings)
+                worse = (key == "sit") == (side == "home")      # sitting a home player should lower the home margin
+                dm = min(dm, 0.0) if worse else max(dm, 0.0)
+                e[key] = [round(dm, 2), round(t2 - t, 2)]
+            if e:
+                whatif[p] = e
+    return {"m": m, "t": t, "injury_dm": m - m_full, "notes": [n for n in notes if n["pts"] <= -0.1], "whatif": whatif}
 
 
 def blend(m, t, line):

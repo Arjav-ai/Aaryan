@@ -426,6 +426,15 @@ Adjustment rules. These are judgement, **not back-tested**, and the page says so
 - NBA: out players are removed. Their expected minutes are shared among the rest of their team, in proportion to
   each player's minutes, capped at 40. Each stat is scaled by new minutes / old minutes. Doubtful players get a badge only.
 - "unknown" leaves a player unchanged.
+- NBA game bets (added the same day): the daily update saves, for every player, how much the home margin and the total
+  move if he sits (his chance of playing goes from tonight's value to 0) or plays for sure (to 1). These numbers come from
+  the line-up ratings model (`nba_lineup.game`, "whatif"), the one tested on 1,522 past games. A player sitting is never allowed to
+  help his own team, because small reversed effects for bench players are noise. On the page, the effects of every player whose status
+  changed are added to the game's margin and total. Win, spread and total chances, the predicted score and the Why panel
+  then follow on that page only. The bookmaker's line in the blend is from the same update, so the blend moves by the full
+  effect. If the bookmaker had already priced the news at update time, this double-counts. The card says the grey
+  prices may have moved. Football match bets are not adjusted yet.
+  Check: `tests/nba_whatif_check.py`.
 
 Each check uses the viewer's Claude usage and is slow (30 s to 2 min). The answer is cached for 10 minutes, and "Check again" forces a new search.
 Where Claude or web search is not available, the button explains why and nothing changes. Test: `tests/e2e/lineup.test.js`

@@ -105,7 +105,7 @@ def add_game_predictions(games):
         g["nba"] = {"mu_home": round(mh, 1), "mu_away": round(ma, 1), "mu_margin": round(fm, 2), "mu_total": round(ft, 1),
                     "sd_margin": sdm, "sd_total": sdt, "home_b2b": hb, "away_b2b": ab,
                     "adj_margin": round(fm - team_m, 2), "adj_notes": notes,
-                    "model_margin": round(lu_m, 2), "model_total": round(lu_t, 1), "team_margin": round(team_m, 2),
+                    "whatif": (lu or {}).get("whatif", {}), "model_margin": round(lu_m, 2), "model_total": round(lu_t, 1), "team_margin": round(team_m, 2),
                     "line_used": line, "w_model": LU.W_MODEL if line else 1.0}
         extras = []
         if lu:
