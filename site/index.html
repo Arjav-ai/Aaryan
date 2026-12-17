@@ -160,6 +160,15 @@ h1{font-family:var(--font-head);font-size:22px;letter-spacing:-.01em;margin:0}
 .verdict.early{background:var(--good-soft);color:var(--ink,inherit);margin-top:10px}
 .verdict.early strong{color:var(--good)}
 .verdict.early p{margin:6px 0 0}
+.lucard{margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.lucard.on{border-color:var(--good);background:var(--good-soft)}
+.lucard.bad{border-color:var(--warn);background:var(--warn-soft)}
+.luhead{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.luhead>div{flex:1 1 220px;min-width:0}
+.luhead p,.lusum,.lusrc{margin:4px 0 0;font-size:13px;line-height:1.45;color:var(--muted)}
+.lusrc a{color:var(--accent);overflow-wrap:anywhere}
+.whybtn.lubtn{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.badge.good{background:var(--good-soft);color:var(--good)}
 .etab{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;gap:4px 10px;font-size:13px;font-variant-numeric:tabular-nums;margin:8px 0}
 .etab .h{color:var(--muted);font-weight:600}
 .mline{display:flex;align-items:center;gap:10px}
@@ -950,7 +959,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
   /* ---------- match props grouped by market: one section per prop, every player in it ---------- */
   function pmRowHTML(r){
     var e=evalRow(r,true), p=r.p, lo=qtile(r.d,0.1), hi=qtile(r.d,0.9), fm=p.stats[r.stat]&&p.stats[r.stat].form;
-    var flags=(p.status?'<span class="badge warn">'+esc(p.status)+'</span>':'')+(fm?'<span class="badge">Form '+(fm[0]>0?'+':'\u2212')+Math.abs(fm[0])+'%</span>':'');
+    var flags=luBadge(r)+(p.status?'<span class="badge warn">'+esc(p.status)+'</span>':'')+(fm?'<span class="badge">Form '+(fm[0]>0?'+':'\u2212')+Math.abs(fm[0])+'%</span>':'');
     return '<div class="srow prow" data-key="'+esc(stateKey(r))+'" data-base="'+esc(r.base)+'" data-player="'+esc(p.name.toLowerCase())+'">'+
       '<div class="pwho">'+avatar(p,40)+'<div class="pwn"><div class="name">'+esc(p.name)+'</div><div class="meta">'+esc(p.team)+' \u00b7 '+(p.tag?esc(p.tag):'about '+Math.round(p.minutes)+' min')+'</div>'+(flags?'<div class="badges">'+flags+'</div>':'')+'</div></div>'+
       '<div class="spred"><span class="slabel">'+esc(r.unit)+esc(calTag(r))+'</span><b>'+r.mu.toFixed(r.mu<1?2:1)+'</b><span class="range">likely '+lo+'\u2013'+hi+'</span></div>'+
@@ -967,7 +976,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
     var search='<label class="msearch"><span class="sr">Search a player in this '+noun()+'</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="mq" type="search" autocomplete="off" placeholder="Search a player in this '+noun()+'" value="'+esc(S.mq||'')+'"><span class="mcount" id="mcount"></span></label>';
     var show=S.pmk==='all'?stats:[S.pmk];
     var secs=show.map(function(st){
-      var ps=all.filter(function(p){return p.stats[st]}).map(function(p){return cur.ROWMAP[p.game+'|'+p.name+'|'+st]}).filter(Boolean)
+      var ps=all.filter(function(p){return p.stats[st]}).map(function(p){return rowOf(p.game+'|'+p.name+'|'+st)}).filter(Boolean)
         .sort(function(a,b){return b.mu-a.mu});
       var rows=ps.map(function(r){var hit=!q||r.p.name.toLowerCase().indexOf(q)>=0;return hit?pmRowHTML(r):pmRowHTML(r).replace('<div class="srow prow"','<div hidden class="srow prow"')}).join('');
       return '<section class="mkt" data-mkt="'+st+'"><h3 class="mkh"><span>'+esc(cur.d.labels[st])+'</span><small>'+ps.length+' players \u00b7 highest expected first</small></h3><div class="mrows">'+rows+'</div></section>';
@@ -1145,6 +1154,108 @@ html.whyopen,html.whyopen body{overflow:hidden}
       '<p>In past games, when the gap was this big the bookmaker usually moved its line toward our number later on, so the early price was the better bet: our side won 54\u201359% of the time at the early number (52.4% breaks even). Once the line has moved, the edge is gone.</p>'+
       '<p>Only bet it at '+esc(k.label)+' or better, and check the injury news first. This is a trial, not proven yet.'+(tr?' '+esc(tr):'')+'</p></div>';
   }
+  /* ---------- Line-up check (football, NBA): on a click, Claude searches the web for the line-ups; only THIS match page's
+     player-prop chances change. The adjustment rules are judgement, not back-tested (README "Line-up check"). ---------- */
+  var LU={}, SMP=null, SMPWEB=false;
+  function luAvail(){return S.sport==='football'||S.sport==='nba'}
+  function rowOf(base){
+    var r=cur&&cur.ROWMAP[base]; if(!r)return r;
+    var x=LU[S.sport+'|'+r.p.game];
+    if(x&&x.state==='done'&&x.on&&S.match===r.p.game&&!S.view)return x.rows.hasOwnProperty(base)?x.rows[base]:r;
+    return r;
+  }
+  function luPrompt(m,ps){
+    var fb=S.sport==='football', by={};
+    ps.forEach(function(p){var t=p.home?tn(m,'home'):tn(m,'away');(by[t]=by[t]||[]).push(p.name)});
+    return 'You are checking team news for a sports betting page. Search the web for the latest line-ups and team news for this '+(fb?'football match':'NBA game')+':\n'+
+      (m.league_name||(fb?'Football':'NBA'))+': '+tn(m,'home')+' (home) v '+tn(m,'away')+' (away), starting '+m.start+' (UTC).\n\nPlayers to classify:\n'+
+      Object.keys(by).map(function(t){return t+': '+by[t].join(', ')}).join('\n')+'\n\n'+
+      (fb?'Label each player "start" (in the starting XI), "bench" (named substitute), "out" (injured, suspended, or left out of the matchday squad) or "unknown". If the official line-ups are not announced yet, use the most reliable predicted line-ups and team news and set "official" to false.'
+         :'Label each player "start" (in the starting five), "play" (expected to play, off the bench), "doubtful" (listed questionable or doubtful), "out" (ruled out or not with the team) or "unknown". Set "official" to true only if the starting line-ups have been announced.')+
+      ' Use "unknown" whenever the sources do not say. Do not guess.\n\nReply with only JSON, using the player names exactly as written above:\n'+
+      '{"official":false,"summary":"one short plain sentence on what you found","players":{"Player Name":"start"},"sources":[{"title":"Page title","url":"https://..."}]}';
+  }
+  function luAdjust(m,res){
+    var fb=S.sport==='football', ps=cur.d.players.filter(function(p){return p.game===m.id}), st={}, rows={}, k={};
+    var ok=fb?['start','bench','out','unknown']:['start','play','doubtful','out','unknown'];
+    ps.forEach(function(p){var v=res&&res.players&&res.players[p.name];v=String(v||'unknown').toLowerCase();st[p.name]=ok.indexOf(v)>=0?v:'unknown'});
+    if(fb){
+      ps.forEach(function(p){
+        var f=startN(p)/10; if(!(f>0))f=0.7; f=Math.min(Math.max(f,0.3),1); var base=f+(1-f)*0.3, s=st[p.name];
+        k[p.name]=s==='out'?0:s==='start'?Math.min(1/base,2.5):s==='bench'?0.3/base:1;
+      });
+    }else{
+      ['home','away'].forEach(function(sd){
+        var tm=ps.filter(function(p){return p.home===(sd==='home')}), lost=0, kept=0;
+        tm.forEach(function(p){if(st[p.name]==='out')lost+=p.minutes||0;else kept+=p.minutes||0});
+        tm.forEach(function(p){
+          if(st[p.name]==='out'){k[p.name]=0;return;}
+          var mn=p.minutes||0, nm=kept>0?Math.min(40,mn+lost*mn/kept):mn; k[p.name]=mn>0?nm/mn:1;
+        });
+      });
+    }
+    ps.forEach(function(p){
+      cur.STATS.forEach(function(s){
+        var x=p.stats[s], base=p.game+'|'+p.name+'|'+s, r=cur.ROWMAP[base]; if(!x||!r)return;
+        var f=k[p.name]; if(fb&&s==='saves'&&st[p.name]==='bench')f=0.02;
+        if(f===0){rows[base]=null;return;}
+        if(f===1&&st[p.name]==='unknown'){rows[base]=r;return;}
+        var mu=Math.max(x.mu*f,0.01);
+        rows[base]={base:base,p:p,stat:s,unit:r.unit,mu:mu,avg10:r.avg10,last5:r.last5,d:dist(mu,x.alpha),lu:{s:st[p.name],k:f}};
+      });
+    });
+    var src=(res&&Array.isArray(res.sources)?res.sources:[]).filter(function(x){return x&&/^https:\/\//.test(String(x.url||''))}).slice(0,5);
+    return {state:'done',on:true,at:Date.now(),official:!!(res&&res.official===true),summary:String(res&&res.summary||'').slice(0,300),st:st,rows:rows,sources:src};
+  }
+  function luCheck(m){
+    var key=S.sport+'|'+m.id, old=LU[key];
+    if(old&&old.state==='loading')return;
+    if(!window.claude||!window.claude.use){LU[key]={state:'error',msg:'The line-up check needs the Claude app or claude.ai: it asks Claude to search the web.'};render();return;}
+    var ps=cur.d.players.filter(function(p){return p.game===m.id});
+    var ctl=new AbortController(); LU[key]={state:'loading',ctl:ctl,prev:old&&old.state==='done'?old:null}; render();
+    var fail=function(msg){var p=LU[key]&&LU[key].prev;LU[key]=p?Object.assign({},p,{err:msg}):{state:'error',msg:msg};render();};
+    var go=function(){
+      if(!SMP){fail('The line-up check is not available here: it needs Claude to search the web from this page, which this device or account does not allow.');return;}
+      if(!SMPWEB){fail('Claude cannot search the web from this page on this device or account, so it cannot look up the line-ups.');return;}
+      SMP.json(luPrompt(m,ps),{webSearch:true,signal:ctl.signal,cache:{gcTime:600000,refresh:!!(old&&old.state==='done')}}).then(function(res){
+        if(!res||typeof res!=='object'||!res.players){fail('Claude\'s answer did not include the line-ups. Try again in a minute.');return;}
+        LU[key]=luAdjust(m,res); render();
+      },function(e){
+        var c=e&&e.code;
+        if(c==='cancelled'){var p=LU[key]&&LU[key].prev;if(p)LU[key]=p;else delete LU[key];render();return;}
+        fail(c==='not_granted'||c==='sampling_disabled'||c==='capability_disabled'||c==='not_declared'?'The line-up check was not allowed, so nothing changed. It needs your permission to ask Claude.':
+          c==='rate_limited'?'Claude is busy or your usage limit is reached. Try again later.':
+          c==='invalid_json'?'Claude\'s answer could not be read. Try again.':
+          c==='session_expired'?'Sign in to Claude again, then try.':'The search did not finish. Try again in a minute.');
+      });
+    };
+    var ready=function(){if(SMP&&!SMPWEB&&SMP.limits)return SMP.limits().then(function(l){SMPWEB=!!(l&&l.webSearch)},function(){}).then(go);go();};
+    if(SMP)ready(); else window.claude.use('sample').then(function(s){SMP=s||null;ready()},function(){SMP=null;go()});
+  }
+  function luCount(x,s){var n=0;for(var k in x.st)if(x.st[k]===s)n++;return n}
+  function luHTML(m){
+    if(!luAvail())return '';
+    var x=LU[S.sport+'|'+m.id], fb=S.sport==='football', btn=function(lab,a,cls){return '<button type="button" class="whybtn'+(cls?' '+cls:'')+'" data-lu="'+a+'">'+lab+'</button>'};
+    if(!x)return '<div class="lucard"><div class="luhead"><div><strong>Line-up check</strong><p>Claude searches the web for '+(fb?'the starting XIs and team news':'who is starting and who is out')+', then the player chances below are worked out again for this '+noun()+' only.</p></div>'+btn('Check line-ups','go','lubtn')+'</div></div>';
+    if(x.state==='loading')return '<div class="lucard" aria-live="polite"><div class="luhead"><div><strong>Checking line-ups\u2026</strong><p>Claude is searching the web. This usually takes 30 seconds to 2 minutes.</p></div>'+btn('Stop','stop')+'</div></div>';
+    if(x.state==='error')return '<div class="lucard bad" role="status"><div class="luhead"><div><strong>Line-up check</strong><p>'+esc(x.msg)+'</p></div>'+btn('Try again','go','lubtn')+'</div></div>';
+    var cats=fb?[['start','starting'],['bench','on the bench'],['out','not playing'],['unknown','not found']]:[['start','starting'],['play','playing'],['doubtful','doubtful'],['out','out'],['unknown','not found']];
+    var tally=cats.map(function(c){var n=luCount(x,c[0]);return n?n+' '+c[1]:''}).filter(Boolean).join(' \u00b7 ');
+    var t=new Date(x.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+    return '<div class="lucard'+(x.on?' on':'')+'" role="status"><div class="luhead"><div><strong>'+(x.on?'Using the line-ups':'Line-ups found, not applied')+'</strong>'+
+      '<p>'+(x.official?'Official line-ups':'Not official yet: predicted line-ups and team news')+', checked at '+esc(t)+'. '+esc(tally)+'.</p></div>'+
+      (x.on?btn('Show original numbers','off'):btn('Use line-ups','on','lubtn'))+'</div>'+
+      (x.summary?'<p class="lusum">'+esc(x.summary)+'</p>':'')+
+      (x.on?'<p class="lusum">'+(fb?'Starters get more, substitutes less, and players not in the squad are removed.':'Players who are out are removed and their minutes are shared among the rest of their team.')+' The rest of the page is unchanged. These adjustments are a sensible rule of thumb, not tested on past '+nouns()+' yet.</p>':'')+
+      (x.err?'<p class="lusum">'+esc(x.err)+'</p>':'')+
+      (x.sources.length?'<p class="lusrc">Sources: '+x.sources.map(function(s){return '<a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+esc(s.title||s.url)+'</a>'}).join(' \u00b7 ')+'</p>':'')+
+      '<div class="wact">'+btn('Check again','go')+'</div></div>';
+  }
+  function luBadge(r){
+    if(!r.lu)return '';
+    var w={start:'Starting',bench:'On the bench',play:'Playing',doubtful:'Doubtful',unknown:''}[r.lu.s]||'', ch=Math.round((r.lu.k-1)*100);
+    return (w?'<span class="badge'+(r.lu.s==='bench'||r.lu.s==='doubtful'?' warn':' good')+'">'+w+'</span>':'')+(ch?'<span class="badge">Line-up '+(ch>0?'+':'\u2212')+Math.abs(ch)+'%</span>':'');
+  }
   function mrowHTML(m){
     var np=nPlayers(m), pr=matchProbs(m), bk=bookFor(m);
     var nOut=outsOf(m,'home').length+outsOf(m,'away').length;
@@ -1300,7 +1411,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
     }
     var outs='';
     ['home','away'].forEach(function(side){var o=outsOf(m,side);if(o.length)outs+='<div class="notice">Ruled out for '+esc(tn(m,side))+': '+o.map(esc).join(', ')+'. Their absence is not priced into the numbers; it often raises teammates\' output.</div>';});
-    var chips=outs+'<div class="chips teamchips"><button class="chip" data-mt="all" aria-pressed="'+(S.mteam==='all')+'">Both teams</button>'+
+    var chips=luHTML(m)+outs+'<div class="chips teamchips"><button class="chip" data-mt="all" aria-pressed="'+(S.mteam==='all')+'">Both teams</button>'+
       order(m).map(function(sd){return '<button class="chip" data-mt="'+sd+'" aria-pressed="'+(S.mteam===sd)+'">'+crest(cid(m,sd),tn(m,sd),20)+esc(tn(m,sd))+'</button>'}).join('')+'</div>';
     var all=cur.d.players.filter(function(p){return p.game===m.id&&(S.mteam==='all'||p.home===(S.mteam==='home'))&&cur.STATS.some(function(s){return p.stats[s]})});
     var body;
@@ -1473,7 +1584,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
     var st=stateFor(k); if(!st)return null;
     var t=k.charAt(0), key=k.slice(2), b={id:betId(k),t:Date.now(),sp:S.sport,od:st.odds,ln:st.line==null?null:st.line};
     if(t==='p'){
-      var parts=key.split('|'), side=parts[parts.length-1], r=cur.ROWMAP[parts.slice(0,-1).join('|')]; if(!r)return null;
+      var parts=key.split('|'), side=parts[parts.length-1], r=rowOf(parts.slice(0,-1).join('|')); if(!r)return null;
       var g=cur.GAMES[r.p.game], pr=propWin(r,st.line,side), mo=money(pr.win,pr.push,st.odds);
       b.ty='prop';b.gk=gameKey(g);b.gs=Date.parse(g.start)||null;b.pl=r.p.name;b.st=r.stat;b.sd=side;b.p=mo.win;b.pr=pr.win;b.pp=pr.push;
       b.lab=r.p.name+' '+side+' '+fmtLine(st.line)+' '+r.unit.toLowerCase();b.gl=gname(g)+' \u00b7 '+dayLabel(g);
@@ -1851,7 +1962,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
   }
   function whyHTML(key){
     var a=key.split('|');
-    if(a[0]==='p'){var r=cur.ROWMAP[a.slice(2).join('|')];return r?propWhyHTML(r,a[1]==='1'):null;}
+    if(a[0]==='p'){var r=rowOf(a.slice(2).join('|'));return r?propWhyHTML(r,a[1]==='1'):null;}
     if(a[0]==='m'){var m=cur.GAMES[a[1]];return m?gameWhyHTML(m,a[2]):null;}
     if(a[0]==='r')return reportHTML(a[1],a.slice(2).join('|'));
     if(a[0]==='v'){var g=cur.GAMES[a[1]];return g?previewHTML(g):null;}
@@ -2444,6 +2555,8 @@ html.whyopen,html.whyopen body{overflow:hidden}
     else if(t.dataset.live){S.lm=t.dataset.live;render();window.scrollTo(0,0);}
     else if(t.dataset.lv==='track'){trackStart();}
     else if(t.dataset.mv){S.mview=t.dataset.mv;render();}
+    else if(t.dataset.lu){var lm=cur.GAMES[S.match], lk=S.sport+'|'+S.match, lx=LU[lk]; if(!lm)return; var a=t.dataset.lu;
+      if(a==='go')luCheck(lm); else if(a==='stop'){if(lx&&lx.ctl)lx.ctl.abort();} else if(lx&&lx.state==='done'){lx.on=(a==='on');render();}}
     else if(t.dataset.mt){S.mteam=t.dataset.mt;render();}
     else if(t.dataset.lg){S.lg=t.dataset.lg;render();}
     else if(t.id==='more'){S.shown+=PAGE;render();}
@@ -2467,7 +2580,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
     }
     if(f==='slipbook'){S.slipBook=inp.value;var sc=$('#slipcalc');if(sc)sc.innerHTML=slipSumHTML();return;}
     if(f==='line'||f==='odds'||f==='odds2'){            // player props
-      var host=inp.closest('[data-key]'), sk=host.dataset.key, r=cur.ROWMAP[host.dataset.base];
+      var host=inp.closest('[data-key]'), sk=host.dataset.key, r=rowOf(host.dataset.base); if(!r)return;
       var typ=host.classList.contains('srow');
       var side=f==='odds2'?oppo(S.side):S.side, fld=f==='odds2'?'odds':f, key=r.base+'|'+side;
       var shownLine=evalRow(r,typ,side).line;
