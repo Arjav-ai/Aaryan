@@ -75,22 +75,31 @@ def team_features(state, players, weights=None):
     return np.concatenate([proj, [usual]])
 
 
-def build(pg: pd.DataFrame) -> pd.DataFrame:
+def build(pg: pd.DataFrame, avail: str = "played") -> pd.DataFrame:
     """One row per game: lineup features of both teams, built only from earlier games.
-    Available players = those who got on the floor (in real use: tonight's roster minus the injury list)."""
+    avail="played": available players = those who got on the floor (in real use: tonight's roster minus the injury
+    list; in a test this knows late scratches, so it is the best case).
+    avail="previous": the players who played in the team's previous game (no injury news at all: the worst case)."""
     played = pg[pg.minutes > 0]
     bench = (played[played.minutes < 15][STATS].sum() / played[played.minutes < 15].minutes.sum()).to_numpy()
     st = PlayerState(bench)
-    rows = []
+    rows, last = [], {}
     for gid, g in pg.groupby("game_id", sort=False):
         on = g[g.minutes > 0]
         h, a = on[on.is_home == 1], on[on.is_home == 0]
         if len(h) and len(a):
-            fh, fa = team_features(st, list(h.player)), team_features(st, list(a.player))
+            if avail == "previous":
+                th, ta = h.team.iloc[0], a.team.iloc[0]
+                ph, pa = last.get(th, list(h.player)), last.get(ta, list(a.player))
+            else:
+                ph, pa = list(h.player), list(a.player)
+            fh, fa = team_features(st, ph), team_features(st, pa)
             rows.append({"game_id": gid, **{f"h_{k}": v for k, v in zip(STATS + ["usual"], fh)}, **{f"a_{k}": v for k, v in zip(STATS + ["usual"], fa)},
-                         "h_new": float((~h.player.map(st.known)).mean()), "a_new": float((~a.player.map(st.known)).mean())})
+                         "h_new": float(np.mean([not st.known(p) for p in ph])), "a_new": float(np.mean([not st.known(p) for p in pa]))})
         for r in on.itertuples(index=False):
             st.update(r.player, r.minutes, np.array([getattr(r, k) for k in STATS], float))
+        for t, grp in on.groupby("team"):
+            last[t] = list(grp.player)
     return pd.DataFrame(rows), st
 
 
@@ -136,14 +145,14 @@ class LineupAdjust:
                 self._pred(self.t, np.column_stack([df.mu_t, sum_matrix(df)])))
 
 
-def walk(start="2025-11-01", step=14):
+def walk(start="2025-11-01", step=14, avail="played"):
     """Team-model predictions (walk-forward, as nba_game_backtest) + lineup features -> walk-forward lineup-adjusted predictions."""
     from . import nba_game_model as M
     from .nba_game_backtest import walk_forward
     g = M.add_rest(M.load_games())
     first = g.date.min() + pd.Timedelta(days=150)      # team-model predictions for training the adjustment, from early on
     d = walk_forward(g, first.strftime("%Y-%m-%d"), step=step)
-    feats, _ = build(load_pg())
+    feats, _ = build(load_pg(), avail)
     d = d.merge(feats, on="game_id")
     d = d[(d.h_new < 0.5) & (d.a_new < 0.5)].reset_index(drop=True)   # the first games of the data: nobody has a history yet
     out, t, end = [], pd.Timestamp(start), d.date.max() + pd.Timedelta(days=1)

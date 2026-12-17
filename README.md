@@ -379,3 +379,25 @@ The line is still more accurate than our model, and betting the side our model p
 8% per bet (fixed a sign error in `nba_market_benchmark.py`'s pretend-betting section while checking this). So NBA game
 chances now lean 85% on the line, and the page will rarely show a game bet as value. The Why panel and Match preview show
 all three numbers (team ratings, with tonight's line-up, the line). Checks: `tests/nba_lineup_check.py`.
+
+## NBA opening-line test (17 Dec 2026)
+
+Goal: pick sides better than the bookmaker. DraftKings' closing line is very hard to beat, so this tests the softer
+OPENING line instead. ESPN keeps both (`python -m betsuggester.nba_open_lines` -> table `nba_lines_oc`, 1,441 games);
+`python -m betsuggester.nba_open_test 2025-11-01` runs the test on 1,349 games the model had not seen.
+
+There is no free history of injury reports, so the line-up model runs two ways: best case (knows who played) and
+worst case (assumes the previous game's players, no injury news). Real use sits in between.
+
+| | best case | worst case |
+|---|---|---|
+| Line moves toward our model (slope, 0 = never) | 0.38 +/- 0.04 | 0.20 +/- 0.04 |
+| Bets where our model differs from the opener by 3+ pts | 377, won 55.7%, +6.3%/bet | 439, won 52.8%, +0.9%/bet |
+| ... by 4+ pts | 209, won 58.9%, +12.4%/bet | 265, won 54.3%, +3.7%/bet |
+| Same bets against the CLOSING line | about 50% | about 50% |
+
+Break-even at -110 is 52.4%. Both seasons separately point the same way. Reading: the model has no edge on the closing
+line, but it does know which way the opening line will move, which is the edge professionals look for (closing line
+value). Profit is promising but not yet proven: the error bars (about +/- 3%) are as big as the edge.
+
+Backup of the model before this work: `backups/nba_model_v2/` (commit `eae1960`).
