@@ -496,9 +496,31 @@ Question: when a big team rests most of its first team in a cup tie, should the 
 
 ## Line-up check: button-to-progress transition (18 Dec 2026)
 
-Pressing "Check line-ups" stretches the button into a full-width progress bar (View Transition `lumorph`, only the
-button/bar moves; the page itself does not slide). While Claude searches, the bar fills towards 94%
+Pressing "Check line-ups" stretches the button into a full-width progress bar: the bar is revealed from the
+button's own outline (Web Animations clip-path, `luMorph`), with no page transition. While Claude searches, the bar fills towards 94%
 (`luP(t) = 0.03 + 0.91(1 - e^(-t/35))`: about a quarter at 10 s, half at 25 s; real progress is unknown) and the label
 says what usually happens at that point, with a seconds counter, updated once a second without redrawing the page.
 On success it completes to 100% with "Line-ups found", then shrinks into the result card's button; Stop or an error
-turns it back into a button. Reduced motion: no morph, the bar steps once a second. Test: `tests/e2e/luprogress.test.js` (22 checks).
+turns it back into a button. Reduced motion: no morph, the bar steps once a second. Test: `tests/e2e/luprogress.test.js` (26 checks).
+
+Fix after an iPhone recording (19 Dec): the first version used a View Transition and started Claude's search inside
+its callback, a frame after the tap. In the Claude iPhone app that search was cancelled at once (the bar bounced
+back to the button) and the transition made the match card fade and the header flicker. Now the search starts in the
+tap itself, `claude.use('sample')` is loaded at start-up, the morph animates only the button/bar, and a search
+cancelled by anything but Stop shows "stopped before it finished" instead of silently resetting; unknown error codes
+are shown in brackets.
+
+## Smoother redraws (19 Dec 2026)
+
+The entrance motion ("rise") is meant for a new screen only, but the screen key was taken before drawing, and drawing
+fills in defaults (the first prop market), so the next redraw after opening a match (any tap) replayed it on every
+card. `render()` now re-notes the key after drawing, and filters (market, team, day chips) no longer count as a new
+screen: only sport, tab, view, match, match view and record tab do.
+
+## Swipe right to go back (19 Dec 2026)
+
+On a phone, a rightward swipe goes back one step: closes the Why panel, else leaves a match or live-game page, else
+leaves the slip / Model / P/L / Live screen. The page follows the finger with a back arrow that fills at the
+threshold (110 px or 28% of the width); a quick flick (speed over the last 0.1 s) also counts. Ignored when there is
+nothing to go back to, on text boxes and sliders, and inside a sideways strip that is scrolled along (one already at
+its start lets the swipe through, as on iOS). Test: `tests/e2e/swipeback.test.js` (18 checks, real touch events).

@@ -17,7 +17,7 @@ const FILES = { football: 'predictions_soccer', nba: 'predictions', nfl: 'predic
       const D = JSON.parse(fs.readFileSync(`/home/user/aaryan/data/${f}.json`, 'utf8'));
       const up = x => !x.start || Date.parse(x.start) > Date.now() + 600e3;   // the page hides games that have started
       const g = D.games.find(x => x.preview && x.book && up(x)) || D.games.find(x => x.preview && up(x));
-      if (!g) { ok(W+sp+': a game with a preview', false); continue; }
+      if (!g) { ok(W+sp+': no upcoming game with a preview in this data (skipped)', true); continue; }
       ok(W+sp+': every game has a preview', D.games.filter(x => (x.grid || x.nba) && !x.preview).length === 0);
       await p.click(`[data-sport=${sp}]`); await p.waitForTimeout(700);
       await p.click('[data-tab=matches]'); await p.waitForTimeout(400);

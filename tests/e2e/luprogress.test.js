@@ -8,10 +8,12 @@ const R = []; const ok = (n, c, x='') => R.push([c?'PASS':'FAIL', n, x]);
 const fake = (mode) => {
   const s = function () { return Promise.reject({ code: 'invalid_request' }); };
   s.limits = async () => ({ maxPromptBytes: 262144, webSearch: true });
-  s.json = (prompt, opts) => new Promise((res, rej) => {
+  s.json = (prompt, opts) => { window.__called = true; return new Promise((res, rej) => {
     if (opts.signal) opts.signal.addEventListener('abort', () => rej({ code: 'cancelled' }));
+    if (mode === 'appcancel') { setTimeout(() => rej({ code: 'cancelled' }), 400); return; }
     setTimeout(() => mode === 'fail' ? rej({ code: 'rate_limited' }) : res(JSON.parse(JSON.stringify(window.__LUANS))), mode === 'slow' ? 60000 : 3200);
-  });
+  }); };
+  const sv = document.startViewTransition; if (sv) document.startViewTransition = function (f) { if (document.documentElement.classList.length === 0 && !window.__navvt) window.__vt = (window.__vt || 0) + 1; return sv.call(document, f); };
   window.claude = { use: async n => n === 'sample' ? s : null };
 };
 const clipR = async p => p.evaluate(() => { const f = document.querySelector('.luprog .lufill'); if (!f) return null; const c = f.style.clipPath; if (/^inset\(0(px)? round/.test(c)) return 0; const m = /inset\(0(?:px)? ([\d.]+)%/.exec(c); return m ? +m[1] : null; });
@@ -35,17 +37,20 @@ const clipR = async p => p.evaluate(() => { const f = document.querySelector('.l
   // success path
   {
     const p = await open('ok');
-    ok('button carries the morph name', (await p.locator('[data-lu=go]').getAttribute('style') || '').includes('lumorph'));
-    await p.click('[data-lu=go]'); await p.waitForTimeout(150);
+    ok('button is marked for the morph', (await p.locator('[data-lu=go]').getAttribute('data-lum')) === '1');
+    await p.evaluate(() => { window.__called = false; document.querySelector('[data-lu=go]').click(); window.__sync = window.__called; });
+    await p.waitForTimeout(150);
     const bar = p.locator('.luprog');
     ok('button turns into a progress bar', (await bar.count()) === 1 && (await p.locator('[data-lu=go]').count()) === 0);
-    ok('bar has the morph name and progressbar role', ((await bar.getAttribute('style')) || '').includes('lumorph') && (await bar.getAttribute('role')) === 'progressbar');
+    ok('bar is marked for the morph and is a progressbar', (await bar.getAttribute('data-lum')) === '1' && (await bar.getAttribute('role')) === 'progressbar');
+    ok('the search starts straight from the tap (no waiting for a transition)', await p.evaluate(() => window.__sync === true));
     ok('Stop is offered while searching', (await p.locator('[data-lu=stop]').count()) === 1);
     const r0 = await clipR(p); await p.waitForTimeout(2100); const r1 = await clipR(p);
     ok('bar fills over time', r0 != null && r1 != null && r1 < r0 - 2, `${r0} -> ${r1}`);
     const lab = await p.locator('.luprog > .lulab').innerText();
     ok('label says what is happening and counts seconds', /Looking for the starting XIs|Starting the search/.test(lab) && /\ds/.test(lab), lab);
-    ok('only one element carries the morph name', (await p.locator('[style*="lumorph"]').count()) === 1);
+    ok('only one element is marked for the morph', (await p.locator('[data-lum]').count()) === 1);
+    ok('no page transition is used (no header or card flicker)', await p.evaluate(() => !window.__vt));
     await p.waitForSelector('.luprog.fin', { timeout: 4000 });
     ok('on success the bar completes with "Line-ups found"', (await p.locator('.luprog.fin').innerText()).includes('Line-ups found'));
     await p.waitForTimeout(250);
@@ -53,7 +58,7 @@ const clipR = async p => p.evaluate(() => { const f = document.querySelector('.l
     ok('bar fills to 100%', r2 === 0, String(r2));
     await p.waitForSelector('.lucard.on', { timeout: 3000 });
     ok('then the result card replaces the bar', (await p.locator('.luprog').count()) === 0 && (await p.locator('[data-lu=off]').count()) === 1);
-    ok('result button carries the morph name, Check again does not', ((await p.locator('[data-lu=off]').getAttribute('style')) || '').includes('lumorph') && !(((await p.locator('[data-lu=go2]').getAttribute('style')) || '').includes('lumorph')));
+    ok('result button is marked, Check again is not', (await p.locator('[data-lu=off]').getAttribute('data-lum')) === '1' && (await p.locator('[data-lu=go2]').getAttribute('data-lum')) === null);
     await p.click('[data-lu=go2]'); await p.waitForTimeout(150);
     ok('Check again also becomes the bar', (await p.locator('.luprog').count()) === 1);
     await p.waitForSelector('.lucard.on', { timeout: 6000 });
@@ -77,6 +82,14 @@ const clipR = async p => p.evaluate(() => { const f = document.querySelector('.l
     await p.click('[data-lu=go]'); await p.waitForSelector('.lucard.bad', { timeout: 6000 });
     ok('an error turns the bar into "Try again"', (await p.locator('.luprog').count()) === 0 && (await p.locator('.lucard.bad [data-lu=go]').innerText()) === 'Try again');
     ok('error path: no page errors', p.errs.length === 0, p.errs.join(' | '));
+    await p.context().close();
+  }
+  // the app cancels the search (not the user): show a message instead of silently going back
+  {
+    const p = await open('appcancel');
+    await p.click('[data-lu=go]'); await p.waitForSelector('.lucard.bad', { timeout: 4000 });
+    ok('a search cancelled by the app explains itself', (await p.locator('.lucard.bad').innerText()).includes('stopped before it finished'));
+    ok('app-cancel path: no page errors', p.errs.length === 0, p.errs.join(' | '));
     await p.context().close();
   }
   // reduced motion + narrow phone: still works, no sideways scroll

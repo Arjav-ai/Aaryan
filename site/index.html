@@ -175,9 +175,11 @@ h1{font-family:var(--font-head);font-size:22px;letter-spacing:-.01em;margin:0}
 .lulab span:first-child{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .lulab span+span{font-variant-numeric:tabular-nums;opacity:.85}
 .lufill .lulab{color:var(--on-accent)}
-html.vt-lu::view-transition-old(root),html.vt-lu::view-transition-new(root){animation:none}
-::view-transition-group(lumorph){animation-duration:.42s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
-::view-transition-old(lumorph),::view-transition-new(lumorph){height:100%;width:100%;object-fit:fill}
+#swipeback{position:fixed;left:calc(10px + env(safe-area-inset-left,0px));top:50%;z-index:60;width:44px;height:44px;margin-top:-22px;border-radius:50%;display:grid;place-items:center;background:var(--surface);color:var(--accent);border:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.12);opacity:0;pointer-events:none;transform:scale(.6)}
+#swipeback.armed{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+#swipeback svg{width:20px;height:20px}
+.swiping{will-change:transform}
+
 .badge.good{background:var(--good-soft);color:var(--good)}
 .etab{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;gap:4px 10px;font-size:13px;font-variant-numeric:tabular-nums;margin:8px 0}
 .etab .h{color:var(--muted);font-weight:600}
@@ -1251,7 +1253,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
     if(!window.claude||!window.claude.use){LU[key]={state:'error',msg:'The line-up check needs the Claude app or claude.ai: it asks Claude to search the web.'};render();return;}
     var ps=cur.d.players.filter(function(p){return p.game===m.id});
     var ctl=new AbortController(); LU[key]={state:'loading',ctl:ctl,prev:old&&old.state==='done'?old:null,t0:Date.now()}; render(); luTickStart();
-    var fail=function(msg){var p=LU[key]&&LU[key].prev;luVT(function(){LU[key]=p?Object.assign({},p,{err:msg}):{state:'error',msg:msg};render();});};
+    var fail=function(msg){var p=LU[key]&&LU[key].prev;luMorph(function(){LU[key]=p?Object.assign({},p,{err:msg}):{state:'error',msg:msg};render();});};
     var go=function(){
       if(!SMP){fail('The line-up check is not available here: it needs Claude to search the web from this page, which this device or account does not allow.');return;}
       if(!SMPWEB){fail('Claude cannot search the web from this page on this device or account, so it cannot look up the line-ups.');return;}
@@ -1261,24 +1263,25 @@ html.whyopen,html.whyopen body{overflow:hidden}
         var lx=LU[key]; if(!lx||lx.state!=='loading'){LU[key]=nx;render();return;}
         lx.fin=true; lx.p0=luP((Date.now()-lx.t0)/1000); render();
         requestAnimationFrame(function(){requestAnimationFrame(function(){var b=document.querySelector('.luprog.fin .lufill');if(b)b.style.clipPath=luClip(1);});});
-        setTimeout(function(){if(LU[key]!==lx)return;luVT(function(){LU[key]=nx;render();});},950);
+        setTimeout(function(){if(LU[key]!==lx)return;luMorph(function(){LU[key]=nx;render();});},950);
       },function(e){
         var c=e&&e.code;
-        if(c==='cancelled'){var p=LU[key]&&LU[key].prev;luVT(function(){if(p)LU[key]=p;else delete LU[key];render();});return;}
+        if(c==='cancelled'&&ctl.stopped){var p=LU[key]&&LU[key].prev;luMorph(function(){if(p)LU[key]=p;else delete LU[key];render();});return;}
+        if(c==='cancelled'){fail('The search was stopped before it finished (the app may have closed it). Tap Try again.');return;}
         fail(c==='not_granted'||c==='sampling_disabled'||c==='capability_disabled'||c==='not_declared'?'The line-up check was not allowed, so nothing changed. It needs your permission to ask Claude.':
           c==='rate_limited'?'Claude is busy or your usage limit is reached. Try again later.':
           c==='invalid_json'?'Claude\'s answer could not be read. Try again.':
-          c==='session_expired'?'Sign in to Claude again, then try.':'The search did not finish. Try again in a minute.');
+          c==='session_expired'?'Sign in to Claude again, then try.':'The search did not finish'+(typeof c==='string'&&/^[a-z_]{2,40}$/.test(c)?' ('+c+')':'')+'. Try again in a minute.');
       });
     };
     var ready=function(){if(SMP&&!SMPWEB&&SMP.limits)return SMP.limits().then(function(l){SMPWEB=!!(l&&l.webSearch)},function(){}).then(go);go();};
     if(SMP)ready(); else window.claude.use('sample').then(function(s){SMP=s||null;ready()},function(){SMP=null;go()});
   }
   function luCount(x,s){var n=0;for(var k in x.st)if(x.st[k]===s)n++;return n}
-  /* Button-to-progress: the line-up button stretches into a progress bar (view transition "lumorph"), fills while
-     Claude searches, completes on success, then shrinks back into the result card's button. Real progress is unknown,
+  /* Button-to-progress: the line-up button stretches into a progress bar (the bar is revealed from the button's own
+     outline, no page transition), fills while Claude searches, completes on success, then the result card's button pops in. Real progress is unknown,
      so the fill eases towards 94% (about half at 25 s) and the label says what is usually happening at that point. */
-  var LUMORPH=' style="view-transition-name:lumorph"', luTimer=null;
+  var LUMORPH=' data-lum="1"', luTimer=null;
   function luP(t){return 0.03+0.91*(1-Math.exp(-t/35))}
   function luStep(t){var fb=S.sport==='football';return t<4?'Starting the search':t<20?(fb?'Looking for the starting XIs':'Looking for who is starting'):t<45?'Reading team news and injury reports':t<90?'Still searching: some sources are slow':'Taking longer than usual'}
   function luClip(p){return 'inset(0 '+(100-p*100).toFixed(2)+'% 0 0 round 999px)'}
@@ -1298,11 +1301,22 @@ html.whyopen,html.whyopen body{overflow:hidden}
     });
   }
   function luTickStart(){if(!luTimer)luTimer=setInterval(luTick,1000);}
-  function luVT(fn){
-    var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches, h=document.documentElement;
-    if(!document.startViewTransition||reduce){fn();return;}
-    h.classList.add('vt-lu'); var d=function(){h.classList.remove('vt-lu')};
-    try{document.startViewTransition(fn).finished.then(d,d);}catch(e){d();fn();}
+  function luMorph(fn){
+    var old=document.querySelector('#list [data-lum]'), r0=old&&old.getBoundingClientRect();
+    fn();
+    var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches, el=document.querySelector('#list [data-lum]');
+    if(!el||reduce||!el.animate)return;
+    var ease='cubic-bezier(.2,.8,.2,1)';
+    try{
+      if(el.classList.contains('luprog')&&r0&&r0.width){
+        var r1=el.getBoundingClientRect(), c=function(v){return Math.max(0,v).toFixed(1)+'px'};
+        var from='inset('+c(r0.top-r1.top)+' '+c(r1.right-r0.right)+' '+c(r1.bottom-r0.bottom)+' '+c(r0.left-r1.left)+' round 999px)';
+        el.animate([{clipPath:from},{clipPath:'inset(0px 0px 0px 0px round 999px)'}],{duration:420,easing:ease});
+        el.querySelectorAll('.lulab').forEach(function(l){l.animate([{opacity:0},{opacity:1}],{duration:260,delay:160,easing:'ease-out',fill:'backwards'})});
+      } else {
+        el.animate([{transform:'scale(.86)',opacity:0},{transform:'none',opacity:1}],{duration:300,easing:ease});
+      }
+    }catch(e){}
   }
   function luHTML(m){
     if(!luAvail())return '';
@@ -2614,7 +2628,11 @@ html.whyopen,html.whyopen body{overflow:hidden}
     var done=function(){S.vt=false;h.classList.remove('vt-back');};
     tr.finished.then(done,done);
   }
-  function render(){
+  function viewKey(){return [S.sport,S.tab,S.view,S.match,S.mview,S.rtab].join('|')}   // filters (market, team, day) are the same screen: no entrance motion
+  /* after drawing, note the screen again: drawing can fill in defaults (e.g. the first prop market), and that must not
+     count as a screen change that replays the entrance motion on the next redraw */
+  function render(){render0();lastVK=viewKey();}
+  function render0(){
     var act=document.activeElement, keep=null;
     if(act&&act.dataset&&act.dataset.field&&act.closest('[data-key]')){
       keep={key:act.closest('[data-key]').dataset.key,field:act.dataset.field,pos:act.selectionStart};
@@ -2631,7 +2649,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
     var showIntro=!!S.intro&&!rec&&!lvw&&!slv&&!S.match; $('#intro').hidden=!showIntro; $('#helpbtn').setAttribute('aria-pressed',String(showIntro));
     setControls(); counts();
     /* layout hook (desktop grids) and entrance motion: content rises in only when the view changes, not on every redraw */
-    var L=$('#list'), vk=[S.sport,S.tab,S.view,S.match,S.mview,S.pmk,S.pday,S.rtab,S.mteam].join('|');
+    var L=$('#list'), vk=viewKey();
     L.dataset.view=rec?'record':slv?'slip':lvw?'live':(S.tab==='matches'?(S.match?'detail':'matches'):S.tab);
     if(vk!==lastVK&&S.vt){lastVK=vk;delete L.dataset.anim;}
     if(vk!==lastVK){lastVK=vk;L.dataset.anim='1';clearTimeout(animT);animT=setTimeout(function(){delete L.dataset.anim},1400);}
@@ -2748,11 +2766,84 @@ html.whyopen,html.whyopen body{overflow:hidden}
     else if(t.dataset.lv==='track'){trackStart();}
     else if(t.dataset.mv){S.mview=t.dataset.mv;render();}
     else if(t.dataset.lu){var lm=cur.GAMES[S.match], lk=S.sport+'|'+S.match, lx=LU[lk]; if(!lm)return; var a=t.dataset.lu;
-      if(a==='go'||a==='go2')luVT(function(){luCheck(lm);}); else if(a==='stop'){if(lx&&lx.ctl)lx.ctl.abort();} else if(lx&&lx.state==='done'){lx.on=(a==='on');render();}}
+      if(a==='go'||a==='go2')luMorph(function(){luCheck(lm);}); else if(a==='stop'){if(lx&&lx.ctl){lx.ctl.stopped=true;lx.ctl.abort();}} else if(lx&&lx.state==='done'){lx.on=(a==='on');render();}}
     else if(t.dataset.mt){S.mteam=t.dataset.mt;render();}
     else if(t.dataset.lg){S.lg=t.dataset.lg;render();}
     else if(t.id==='more'){S.shown+=PAGE;render();}
   });
+  /* Swipe right to go back (iPhone): closes the Why panel, else leaves a match / live game page, else leaves the
+     slip, Model, P/L or Live screen. The page follows the finger; past the threshold the arrow fills and lifting goes
+     back. Ignored when nothing to go back to, and inside sideways scrollers, text boxes and sliders. */
+  function backTarget(){
+    if(!$('#why').hidden)return 'why';
+    if(S.match||S.lm)return 'match';
+    if(S.view)return 'view';
+    return null;
+  }
+  function goBack(kind){
+    if(kind==='why'){closeWhy();return;}
+    if(kind==='match'){S.match=null;S.lm=null;render();var el=S.vtId&&document.querySelector('.mrow[data-open="'+S.vtId+'"]');if(el)el.scrollIntoView({block:'center'});else window.scrollTo(0,0);return;}
+    if(kind==='view'){S.view=null;render();window.scrollTo(0,0);}
+  }
+  (function(){
+    var ind=document.createElement('div'); ind.id='swipeback'; ind.setAttribute('aria-hidden','true');
+    ind.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
+    document.body.appendChild(ind);
+    var st=null;
+    function hScroller(el){
+      for(;el&&el!==document.body&&el!==document.documentElement;el=el.parentElement){
+        if(el.scrollWidth>el.clientWidth+2&&el.scrollLeft>1){var ox=getComputedStyle(el).overflowX;if(ox==='auto'||ox==='scroll')return true;}   // a strip already at its start cannot scroll right, so the swipe goes back
+      }
+      return false;
+    }
+    function reset(anim){
+      if(!st)return; var el=st.el;
+      el.style.transition=anim?'transform .2s cubic-bezier(.2,.8,.2,1)':''; el.style.transform=''; el.classList.remove('swiping');
+      ind.style.transition='opacity .15s'; ind.style.opacity='0'; ind.classList.remove('armed');
+      setTimeout(function(){el.style.transition='';},220);
+      st=null;
+    }
+    document.addEventListener('touchstart',function(e){
+      if(e.touches.length!==1){reset(true);return;}
+      var t=e.target, kind=backTarget();
+      if(!kind||(t.closest&&t.closest('input,textarea,select,[contenteditable],.lufill'))||hScroller(t))return;
+      var x=e.touches[0].clientX, y=e.touches[0].clientY;
+      st={kind:kind,x0:x,y0:y,t0:Date.now(),dx:0,pts:[],lock:null,el:kind==='why'?document.querySelector('#why .whysheet'):$('#list')};
+    },{passive:true});
+    document.addEventListener('touchmove',function(e){
+      if(!st)return;
+      var dx=e.touches[0].clientX-st.x0, dy=e.touches[0].clientY-st.y0;
+      if(!st.lock){
+        if(Math.abs(dx)<10&&Math.abs(dy)<10)return;
+        st.lock=(dx>0&&Math.abs(dx)>Math.abs(dy)*1.4)?'h':'v';
+        if(st.lock==='v'){st=null;return;}
+        st.el.classList.add('swiping'); st.el.style.transition='none'; ind.style.transition='none';
+      }
+      if(e.cancelable)e.preventDefault();
+      st.dx=Math.max(0,dx); st.pts.push([st.dx,Date.now()]); if(st.pts.length>8)st.pts.shift();
+      var W=innerWidth, th=Math.min(110,W*0.28), k=Math.min(st.dx/th,1);
+      st.el.style.transform='translateX('+(st.dx*0.85).toFixed(1)+'px)';
+      ind.style.opacity=String(k); ind.style.transform='scale('+(0.6+0.4*k).toFixed(3)+')';
+      ind.classList.toggle('armed',st.dx>=th);
+    },{passive:false});
+    document.addEventListener('touchend',function(){
+      if(!st)return;
+      if(st.lock!=='h'){st=null;return;}
+      var W=innerWidth, th=Math.min(110,W*0.28), now=Date.now(), q=st.pts.filter(function(a){return now-a[1]<=120}), a0=q[0]||[st.dx,now-1], v=(st.dx-a0[0])/Math.max(16,now-a0[1]);   // speed over the last ~0.1 s, as a flick
+      if(st.dx>=th||(st.dx>45&&v>0.45)){
+        var s0=st, el=s0.el, reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+        el.style.transition=reduce?'':'transform .16s ease-in'; el.style.transform='translateX('+W+'px)';
+        ind.style.transition='opacity .2s'; ind.style.opacity='0';
+        st=null;
+        setTimeout(function(){
+          el.style.transition='none'; el.style.transform=''; el.classList.remove('swiping'); ind.classList.remove('armed');
+          if(backTarget()===s0.kind)goBack(s0.kind);
+          requestAnimationFrame(function(){el.style.transition='';});
+        },reduce?0:160);
+      } else reset(true);
+    },{passive:true});
+    document.addEventListener('touchcancel',function(){reset(true);},{passive:true});
+  })();
   $('#game').addEventListener('change',function(e){S.game=e.target.value;S.shown=PAGE;render();});
   $('#q').addEventListener('input',function(e){S.q=e.target.value;S.shown=PAGE;later();});
   $('#min').addEventListener('input',function(e){S.min=e.target.value;save();later();});
@@ -3057,7 +3148,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
     if(window.claude&&window.claude.use){window.claude.use('mcp').then(function(m){rmcp=m||null;rRender();if(S.view==='live')render();},function(){});}
   }catch(e){}
 
-  S.intro=(lget(IKEY)!=='1'); luLoad(); loadResults(); loadLive(); liveDb(); loadCal(); loadPhotos();
+  S.intro=(lget(IKEY)!=='1'); luLoad(); try{if(window.claude&&window.claude.use&&!SMP)window.claude.use('sample').then(function(sm){SMP=sm||null;if(SMP&&SMP.limits)SMP.limits().then(function(l){SMPWEB=!!(l&&l.webSearch)},function(){});},function(){});}catch(e){} loadResults(); loadLive(); liveDb(); loadCal(); loadPhotos();
   loadSport(S.sport,function(){show(false);ledgerLoad();pricesLoad();moneyLoad();});
 })();
 </script>
