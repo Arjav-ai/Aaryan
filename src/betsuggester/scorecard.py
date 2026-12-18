@@ -226,6 +226,16 @@ def main():
                           "stats": [{"stat": STAT_NAMES.get(k, k), "n": v["n"], "said_over": round(v["pred"] / v["n"], 3), "happened_over": round(v["act"] / v["n"], 3), "expected": round(v["mu"] / v["n"], 2), "actual": round(v["y"] / v["n"], 2)} for k, v in per_stat.items() if v["n"] >= 10]}
         out["sports"][sport] = s
         cal[sport] = {stat: calibrate(v) for stat, v in recs.items()}
+    try:                                                 # monthly review (report only); never allowed to stop the scorecard
+        from . import review as RV
+        before = set((log.get("reviews") or {}).keys())
+        out["review"], hist = RV.run(log, connect())
+        out["review_months"] = [{"month": m, **hist[m]} for m in sorted(hist)[-12:]]
+        if set(hist) != before and LOG.exists():
+            LOG.write_text(json.dumps(log, separators=(",", ":")))
+            print(f"review: saved month(s) {sorted(set(hist) - before)}")
+    except Exception as err:
+        print(f"review failed (harmless: the Model tab shows no review) {err!r}")
     OUT.write_text(json.dumps(out, separators=(",", ":")))
     CAL_OUT.write_text(json.dumps({"generated_at": now, "min_n": MIN_N, "min_days": MIN_DAYS, "sports": cal}, separators=(",", ":")))
     n_adj = sum(1 for sp in cal.values() for v in sp.values() if v["status"] == "adjusted")

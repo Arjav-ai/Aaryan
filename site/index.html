@@ -1247,7 +1247,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
       if(!SMPWEB){fail('Claude cannot search the web from this page on this device or account, so it cannot look up the line-ups.');return;}
       SMP.json(luPrompt(m,ps),{webSearch:true,signal:ctl.signal,cache:{gcTime:600000,refresh:!!(old&&old.state==='done')}}).then(function(res){
         if(!res||typeof res!=='object'||!res.players){fail('Claude\'s answer did not include the line-ups. Try again in a minute.');return;}
-        LU[key]=luAdjust(m,res); render();
+        LU[key]=luAdjust(m,res); try{luRecord(m,LU[key]);}catch(e){} render();
       },function(e){
         var c=e&&e.code;
         if(c==='cancelled'){var p=LU[key]&&LU[key].prev;if(p)LU[key]=p;else delete LU[key];render();return;}
@@ -2126,6 +2126,126 @@ html.whyopen,html.whyopen body{overflow:hidden}
     return '<div class="ctab"><span class="h">'+head+'</span><span class="h">Count</span><span class="h">Model said</span><span class="h">Happened</span>'+rows.map(function(r){return '<span>'+esc(r.band)+'</span><span>'+r.n+'</span><span>'+pc0(r.said)+'</span><span>'+pc0(r.happened)+'</span>'}).join('')+'</div>';
   }
   var SC_STAT={pts:'Points',reb:'Rebounds',ast:'Assists',fg3:'Threes',pra:'Pts+reb+ast',pr:'Pts+reb',pa:'Pts+ast',ra:'Reb+ast',stl:'Steals',blk:'Blocks',tov:'Turnovers',shots:'Shots',sot:'Shots on target',goals:'Goals',assists:'Assists',ga:'Goals+assists',fouls:'Fouls',fouled:'Fouls won',yellow:'Yellow card',saves:'Saves',pass_yds:'Passing yards',pass_td:'Passing TDs',pass_att:'Pass attempts',rush_yds:'Rushing yards',rush_att:'Rush attempts',rec_yds:'Receiving yards',rec:'Receptions',rr_yds:'Rush+rec yards',td:'Anytime TD'};
+  /* ---------- Saved line-up checks: the latest check per game is kept (privately in the viewer's Claude account, else on this
+     device) with the numbers before and after, then scored against the result on the Model tab. ---------- */
+  var LUS={}, LUSTORE='local', LUCOL=null;
+  function luLocalLoad(){LUSTORE='local';try{var o=JSON.parse(localStorage.getItem('propfinder-lineups')||'{}');LUS=(o&&typeof o==='object'&&!Array.isArray(o))?o:{};}catch(e){LUS={}}}
+  function luLocalSave(){try{var ks=Object.keys(LUS).sort(function(a,b){return (LUS[a].at||0)-(LUS[b].at||0)});while(ks.length>200)delete LUS[ks.shift()];localStorage.setItem('propfinder-lineups',JSON.stringify(LUS));}catch(e){}}
+  function luLoad(){
+    var c=window.claude; if(!(c&&c.use)){luLocalLoad();return;}
+    Promise.all([c.use('db'),c.use('user')]).then(function(r){
+      if(!r[0]||!r[1])throw new Error('no db');
+      return r[1].id().then(function(id){if(!id)throw new Error('no id');LUCOL=r[0].doc('data/users/'+id+'/lineup').collection('checks');return LUCOL.get();});
+    }).then(function(q){LUSTORE='db';LUS={};(q.docs||[]).forEach(function(d){var v=d.data();if(v&&v.gid)LUS[d.id]=JSON.parse(JSON.stringify(v));});if(S.view==='record')render();}).catch(luLocalLoad);
+  }
+  function luPut(id){
+    var v=LUS[id]; if(!v)return;
+    if(LUSTORE==='db'&&LUCOL){LUCOL.doc(id).set(v).catch(function(){LUSTORE='local';luLocalSave();});}
+    else luLocalSave();
+  }
+  function luRecord(m,x){
+    var rows=[], r2=function(v){return Math.round(v*100)/100};
+    Object.keys(x.rows).forEach(function(base){
+      var a=cur.ROWMAP[base], b=x.rows[base]; if(!a||b===a)return;
+      rows.push([a.p.name,a.stat,r2(a.mu),b?r2(b.mu):null]);
+    });
+    var st={}; Object.keys(x.st).forEach(function(n){if(x.st[n]!=='unknown')st[n]=x.st[n]});
+    var id=S.sport+'-'+m.id;
+    LUS[id]={v:1,sp:S.sport,gid:String(m.id),gk:gameKey(m),gs:Date.parse(m.start)||null,at:x.at,official:x.official,st:st,rows:rows,
+      game:x.game?{m0:x.game.lu.m0,t0:x.game.lu.t0,m1:x.game.nba.mu_margin,t1:x.game.nba.mu_total}:null,
+      name:(m.grid?m.home+' v '+m.away:tn(m,'away')+' at '+tn(m,'home'))};
+    luPut(id);
+  }
+  /* Score one saved check against results.json; the score is frozen in the saved check (results.json keeps three weeks). */
+  function luScore(v){
+    if(v.out)return v.out;
+    if(!RESULTS)return null;
+    var arr=v.sp==='football'?RESULTS.football:RESULTS[v.sp]||[], g=arr.filter(function(x){return x.key===v.gk})[0];
+    if(!g)return (Date.now()-(v.gs||v.at))/864e5>(RESULTS.days||21)-3?(v.out={gone:1}):null;
+    if(g.void)return (v.out={gone:1});
+    var stl=v.sp==='football'?RESULTS.football_stats:RESULTS[v.sp+'_stats']||[];
+    var o={n:0,e0:0,e1:0,closer:0,further:0,outPlayed:0,outRight:0,inMissed:0,inPlayed:0};
+    var named={};
+    v.rows.forEach(function(r){
+      var rec=g.players[r[0]], i=stl.indexOf(r[1]);
+      if(r[3]==null){named[r[0]]=named[r[0]]||(rec?'played':'not');return;}
+      if(!rec||i<0)return;
+      var a=rec[i]; o.n++; o.e0+=Math.abs(r[2]-a); o.e1+=Math.abs(r[3]-a);
+      if(Math.abs(r[3]-a)<Math.abs(r[2]-a)-1e-9)o.closer++; else if(Math.abs(r[3]-a)>Math.abs(r[2]-a)+1e-9)o.further++;
+    });
+    Object.keys(named).forEach(function(n){if(named[n]==='played')o.outPlayed++;else o.outRight++;});
+    Object.keys(v.st).forEach(function(n){var s=v.st[n];if(s==='start'||s==='play'||s==='bench'){if(g.players[n])o.inPlayed++;else o.inMissed++;}});
+    if(v.game&&g.home_pts!=null){var mg=g.home_pts-g.away_pts,tt=g.home_pts+g.away_pts;o.g={m0:Math.abs(v.game.m0-mg),m1:Math.abs(v.game.m1-mg),t0:Math.abs(v.game.t0-tt),t1:Math.abs(v.game.t1-tt)};}
+    v.out=o; return o;
+  }
+  function luRecHTML(){
+    var ids=Object.keys(LUS); if(!ids.length)return '';
+    var dirty=[], done=[], wait=0;
+    ids.forEach(function(id){var v=LUS[id],had=!!v.out,o=luScore(v);if(o&&!had)dirty.push(id);if(o&&!o.gone)done.push(v);else if(!o)wait++;});
+    dirty.forEach(luPut);
+    var h='<article class="card"><div class="name">Your line-up checks</div><p class="hint" style="margin:0">Every line-up check is saved with the numbers before and after, then marked against what happened. This shows whether the line-up adjustments help. '+(LUSTORE==='db'?'Saved privately to your Claude account.':'Saved on this device only.')+'</p>';
+    h+='<p style="margin:0"><strong>'+ids.length+' check'+(ids.length>1?'s':'')+' saved, '+done.length+' marked</strong>'+(wait?', '+wait+' waiting for the result':'')+'.</p>';
+    if(done.length){
+      var t={n:0,e0:0,e1:0,closer:0,further:0,outPlayed:0,outRight:0,inMissed:0,inPlayed:0},gm={n:0,m0:0,m1:0,t0:0,t1:0};
+      done.forEach(function(v){var o=v.out;Object.keys(t).forEach(function(k){t[k]+=o[k]||0});if(o.g){gm.n++;gm.m0+=o.g.m0;gm.m1+=o.g.m1;gm.t0+=o.g.t0;gm.t1+=o.g.t1;}});
+      var row=function(a,b,c){return '<span>'+a+'</span><span>'+b+'</span><span>'+c+'</span>'};
+      h+='<div class="ctab" style="grid-template-columns:1.6fr .8fr .8fr"><span class="h">Measure</span><span class="h">Without</span><span class="h">With line-ups</span>'+
+        (t.n?row('Average miss on '+t.n+' player numbers',f1(t.e0/t.n,2),f1(t.e1/t.n,2)):'')+
+        (gm.n?row('NBA margin miss ('+gm.n+' game'+(gm.n>1?'s':'')+')',f1(gm.m0/gm.n,1),f1(gm.m1/gm.n,1))+row('NBA total miss',f1(gm.t0/gm.n,1),f1(gm.t1/gm.n,1)):'')+'</div>';
+      var bits=[];
+      if(t.n)bits.push('The line-up number was closer for '+t.closer+' and further for '+t.further+' of '+t.n+' player numbers (lower miss is better).');
+      if(t.outRight+t.outPlayed)bits.push('Players the check said would not play: '+t.outRight+' did not, '+t.outPlayed+' did.');
+      if(t.inPlayed+t.inMissed)bits.push('Players it named in the line-up: '+t.inPlayed+' played, '+t.inMissed+' did not.');
+      h+='<p style="margin:0">'+bits.join(' ')+'</p>';
+      if(done.length<30)h+='<div class="meta">Fewer than 30 marked checks: too few to judge yet.</div>';
+    }
+    return h+'</article>';
+  }
+  /* ---------- Monthly review (scorecard.json "review"): where predictions went wrong, by situation. Report only. ---------- */
+  function rvPct(x){return (x>0?'+':x<0?'\u2212':'')+Math.abs(Math.round(x*100))+'%'}
+  function rvWhere(dim,v){
+    if(dim==='Stat')return '';
+    var lv=String(v).toLowerCase();
+    if(dim==='Started')return v==='Started'?' for starters':' for players who came off the bench';
+    if(dim==='Position')return ' for '+lv+'s';
+    if(dim==='Where')return v==='Home'?' at home':' away from home';
+    if(dim==='Rest')return v==='Back-to-back'?' on the second night of a back-to-back':' when rested';
+    if(dim==='Final margin')return v==='Not a blowout'?' in close games':' in blowouts (15+ points)';
+    if(dim==='Expected')return ' when the expected number was '+(v==='Middle'?'in the middle':lv);
+    if(dim==='League')return ' in '+v;
+    return ' ('+dim.toLowerCase()+': '+v+')';
+  }
+  function rvSportHTML(k,s){
+    var nm=(SC.sports[k]||{}).name||k, h='<div class="mk-title">'+esc(nm)+'</div>', p=s.props;
+    if(s.dnp&&s.dnp.listed)h+='<p style="margin:0"><strong>'+s.dnp.did_not_play+' of '+s.dnp.listed+' players we listed did not play</strong> ('+pc0(s.dnp.did_not_play/s.dnp.listed)+'). Their props were void. '+(k==='football'?'This is what the line-up check is for.':'Mostly late scratches.')+'</p>';
+    if(p&&p.findings&&p.findings.length){
+      h+='<p style="margin:0">Clear patterns ('+p.n+' player predictions; each one is too big to be luck):</p><ul class="tested rvlist">'+p.findings.slice(0,6).map(function(f){
+        var where=rvWhere(f.dim,f.v);
+        return '<li><strong>'+esc(f.stat)+esc(where)+'</strong>: '+(f.rel<0?'below':'above')+' what we expected by '+Math.abs(Math.round(f.rel*100))+'% ('+f.n+' predictions). We said over '+pc0(f.said)+', it happened '+pc0(f.happened)+'.'+(f.dim!=='Stat'&&Math.abs(f.base||0)>=0.02?' Overall '+esc(f.stat==='Every stat'?'every stat':f.stat)+' ran '+rvPct(f.base)+'.':'')+(f.before?'':' <span class="meta">(known only after the game)</span>')+'</li>'}).join('')+'</ul>';
+    }else if(p&&p.n)h+='<p style="margin:0">No clear pattern in '+p.n+' player predictions: nothing is off by more than luck would explain.</p>';
+    if(s.subs&&s.subs.shots){var b=s.subs.shots;h+='<p style="margin:0">A substitute appearance produced <strong>'+pc0(b.sub_worth)+'</strong> of what a start did for shots ('+b.n_subs+' substitute appearances'+(s.subs.fouls?'; fouls '+pc0(s.subs.fouls.sub_worth):'')+'). The line-up check assumes 30%.</p>';}
+    if(p&&p.dims&&p.dims.length){
+      h+='<details><summary>Every situation</summary>'+p.dims.map(function(d){
+        return '<div class="meta" style="margin-top:8px"><strong>'+esc(d.dim==='Expected'?'Size of the expected number':d.dim)+'</strong>'+(d.before?'':' (known only after the game)')+'</div><div class="ctab" style="grid-template-columns:1.4fr .6fr .7fr .6fr .7fr"><span class="h">Situation</span><span class="h">Count</span><span class="h">Vs expected</span><span class="h">Said over</span><span class="h">Happened</span>'+
+          d.rows.map(function(r){var flag=r.n>=150&&Math.abs(r.xz!=null?r.xz:r.z)>=3&&Math.abs(r.xrel!=null?r.xrel:r.rel)>=0.03;return '<span>'+esc(r.v)+'</span><span>'+r.n+'</span><span'+(flag?' style="font-weight:700"':'')+'>'+rvPct(r.rel)+(flag?' !':'')+'</span><span>'+pc0(r.said)+'</span><span>'+pc0(r.happened)+'</span>'}).join('')+'</div>'}).join('')+
+        (s.games&&s.games.length?s.games.map(function(d){
+          return '<div class="meta" style="margin-top:8px"><strong>'+(k==='football'?'Match result':'Winner')+' by '+esc(d.dim.toLowerCase())+'</strong> ('+(d.rows[0].who==='favourite'?'favourite wins':'home wins')+')</div><div class="ctab" style="grid-template-columns:1.6fr .6fr .7fr .7fr"><span class="h">Situation</span><span class="h">Games</span><span class="h">Said</span><span class="h">Happened</span>'+
+            d.rows.map(function(r){return '<span>'+esc(r.v)+'</span><span>'+r.n+'</span><span>'+pc0(r.said)+(r.said_draw!=null?' <small>draw '+pc0(r.said_draw)+'</small>':'')+'</span><span>'+pc0(r.happened)+(r.happened_draw!=null?' <small>draw '+pc0(r.happened_draw)+'</small>':'')+'</span>'}).join('')+'</div>'}).join(''):'')+
+        '<div class="meta" style="margin-top:6px">"Vs expected" compares the real total with the expected total; ! marks a situation that differs from the others by more than luck explains. Game tables have few games, so treat them as a first look.</div></details>';
+    }
+    return h;
+  }
+  function reviewHTML(){
+    var r=SC&&SC.review; if(!r||!r.sports||!Object.keys(r.sports).length)return '';
+    var d=function(x){try{return new Date(x+'T12:00:00').toLocaleDateString([],{day:'numeric',month:'short'})}catch(e){return x}};
+    var h='<article class="card"><div class="name">Review: where the model went wrong</div><p class="hint" style="margin:0">Games from '+esc(d(r.from))+' to today, NBA and football. Each prediction is compared with what happened and broken down by situation, to find spots where the model is consistently too high or too low. <strong>Report only: nothing here changes the predictions yet.</strong> Updated every day; each finished month is also saved below.</p>';
+    Object.keys(r.sports).forEach(function(k){h+=rvSportHTML(k,r.sports[k])});
+    var ms=(SC.review_months||[]).slice().reverse();
+    if(ms.length)h+='<details><summary>Past months ('+ms.length+')</summary>'+ms.map(function(m){
+      var lab; try{lab=new Date(m.month+'-15T12:00:00').toLocaleDateString([],{month:'long',year:'numeric'})}catch(e){lab=m.month}
+      return '<div class="meta" style="margin-top:10px"><strong>'+esc(lab)+'</strong></div>'+Object.keys(m.sports||{}).map(function(k){return rvSportHTML(k,m.sports[k])}).join('')}).join('')+'</details>';
+    return h+'</article>';
+  }
   function modelRecordHTML(){
     if(SCSTATE==='failed')return '<div class="empty"><strong>The model record could not be loaded</strong>Reload the page. It is refreshed with the daily update.</div>';
     if(!SC)return '<div class="empty"><strong>Loading\u2026</strong></div>';
@@ -2171,6 +2291,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
         sk.map(function(k){var x=scd[k];return '<span>'+esc(SC_STAT[k]||k)+'</span><span>'+(x.on?x.w_min.toFixed(2):'\u2013')+'</span><span>'+(x.on?x.w_rate.toFixed(2):'\u2013')+'</span><span>'+(x.on?'On':'Off')+'</span>'}).join('')+'</div>'+
         '<div class="meta">The numbers are how strongly last game\'s miss moves the next prediction (0.10 = a 10% miss moves it about 1%). '+onn.length+' of '+sk.length+' stats on today. Minutes misses carry over far more than shooting luck.</div></article>';
     }
+    h+=reviewHTML()+luRecHTML();
     if(CAL&&CAL.sports){
       var rows=[]; Object.keys(CAL.sports).forEach(function(sp){Object.keys(CAL.sports[sp]).forEach(function(st){var c=CAL.sports[sp][st];rows.push({sp:(SC.sports[sp]||{}).name||sp,st:(SC_STAT[st]||st),c:c})})});
       if(rows.length)h+='<article class="card"><div class="name">Prop checks</div><p class="hint" style="margin:0">Each prop type needs '+CAL.min_n.check+' finished predictions from at least 5 different game days before it is judged. If its chances lean the same way too often (over '+CAL.min_n.adjust+' predictions), the page shifts them. "Weak" means no better than quoting the average over-rate.</p>'+
@@ -2893,7 +3014,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
     if(window.claude&&window.claude.use){window.claude.use('mcp').then(function(m){rmcp=m||null;rRender();if(S.view==='live')render();},function(){});}
   }catch(e){}
 
-  S.intro=(lget(IKEY)!=='1'); loadResults(); loadLive(); liveDb(); loadCal(); loadPhotos();
+  S.intro=(lget(IKEY)!=='1'); luLoad(); loadResults(); loadLive(); liveDb(); loadCal(); loadPhotos();
   loadSport(S.sport,function(){show(false);ledgerLoad();pricesLoad();moneyLoad();});
 })();
 </script>

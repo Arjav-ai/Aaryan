@@ -64,6 +64,9 @@ def merge(a: dict, b: dict) -> dict:
             out["props"][k] = b["props"].get(k, [])
         elif e.get("early") and (not prev.get("early") or e["early"].get("at", "") < prev["early"].get("at", "~")):
             out["games"][k] = {**prev, "early": e["early"]}
+    rv = {**(b.get("reviews") or {}), **(a.get("reviews") or {})}   # saved monthly reviews: a month is written once
+    if rv:
+        out["reviews"] = rv
     return out
 
 

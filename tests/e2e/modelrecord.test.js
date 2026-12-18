@@ -25,7 +25,7 @@ async function open(b, route) {
   const txt = await p.locator('#list').innerText();
   ok('Model record explains the two kinds of evidence', /Tested on past games/.test(txt) && /Live record/.test(txt) && /saved before the game starts/.test(txt));
   ok('one card per sport (5) plus the intro, plus Prop checks and Learning-from-misses cards when present', [6,7,8].includes(await p.locator('#list article.card').count()), String(await p.locator('#list article.card').count()));
-  ok('each sport lists its tested numbers', (await p.locator('.tested').count())===5);
+  ok('each sport lists its tested numbers', (await p.locator('.tested:not(.rvlist)').count())===5);
   ok('with nothing settled it says so plainly', /none finished yet|Nothing saved yet/.test(txt));
   ok('no NaN/undefined', !/NaN|undefined|Infinity/.test(txt), '');
   await p.close();

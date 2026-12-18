@@ -439,3 +439,41 @@ Adjustment rules. These are judgement, **not back-tested**, and the page says so
 Each check uses the viewer's Claude usage and is slow (30 s to 2 min). The answer is cached for 10 minutes, and "Check again" forces a new search.
 Where Claude or web search is not available, the button explains why and nothing changes. Test: `tests/e2e/lineup.test.js`
 (fakes Claude's answer).
+
+## Learning from its reads: saved line-up checks and the monthly review (18 Dec 2026)
+
+Both are **report only**. Nothing here changes a prediction yet. The plan is to look at a couple of monthly reports first,
+then decide what to switch on.
+
+**Saved line-up checks.** Each line-up check is saved with the before and after number for every player number it changed, the
+statuses Claude found and, for NBA, the game margin and total before and after. The latest check per game is kept. Storage is the
+viewer's private Claude account (artifact db `data/users/<id>/lineup/checks/<sport>-<game id>`), or this device if that is not available.
+After the game the Model tab marks each check against `results.json` and freezes the score inside the saved check, because
+results.json keeps only three weeks. It reports:
+- the average miss with and without line-ups;
+- how often the line-up number was closer;
+- players called out who played;
+- named players who did not play;
+- the NBA margin and total miss.
+
+**Monthly review** (`src/betsuggester/review.py`, run by `scorecard`, stored in `scorecard.json` as `review` and
+`review_months`). Every NBA and football prop and game in the prediction log is compared with the result from the database,
+then broken down by situation:
+- NBA: home or away, back-to-back, size of the expected number, blowout.
+- Football: home or away, league, position, size of the expected number, started or came off the bench.
+- Games: favourite size and rest (NBA); league (football).
+
+A whole stat that runs high or low is one line. A situation is flagged only when it differs from the rest of its stat (or from all stats together) by
+z >= 3, on at least 150 predictions and by at least 3%, so situations are not flagged for repeating an overall miss.
+Situations known only after the game (started or sub, blowout) are marked as such. They explain misses but cannot predict.
+The review also reports the share of listed players who did not play, and what a substitute appearance was worth in football
+against the line-up check's 30% assumption.
+The rolling window is the last 30 days, recomputed daily. Each finished calendar month is saved once in the prediction log under
+`reviews`, which the log merge keeps, so months can be compared. Checks: `tests/review_check.py`, `tests/e2e/review.test.js`.
+
+First findings (to 18 Dec, about 15,000 NBA and 41,000 football player predictions):
+- Football: 27% of the players we listed did not play.
+- Football: a substitute appearance gave about 43% of a start's shots. The line-up check assumes 30%.
+- Football: defenders' numbers ran about 22% below expectation.
+- NBA: player numbers on the second night of a back-to-back ran about 9% above expectation.
+- NBA: 10% of the players we listed did not play.
