@@ -477,3 +477,19 @@ First findings (to 18 Dec, about 15,000 NBA and 41,000 football player predictio
 - Football: defenders' numbers ran about 22% below expectation.
 - NBA: player numbers on the second night of a back-to-back ran about 9% above expectation.
 - NBA: 10% of the players we listed did not play.
+
+## Cup rotation test (18 Dec 2026, report only, no change)
+
+Question: when a big team rests most of its first team in a cup tie, should the match chances move?
+`PYTHONPATH=src python3 -m betsuggester.rotation_test` replays every match from Oct 2025 to Dec 2026 week by week
+(model refitted each week on earlier matches only). "Changes" = starters who were not regular league starters
+(started 3+ of the last 5 league games). Results in `data/rotation_test.json`.
+
+- Rotation is real: cup sides averaged 5.8 changes (league games 3.0); Copa del Rey 8, League Cup 7, DFB-Pokal 4.5.
+- Per starter changed, goals scored and conceded barely moved against the model's expectation (league 6,442 and
+  cup 174 team-matches with both sides measured). Adding it did not improve cup match chances (232 matches,
+  cross-validated log-loss gain 0.0002 +/- 0.002).
+- Only near-full rotation (9-11 changes) looked different: favourites won 58% against 76% expected (45 matches),
+  more draws. But that group was picked after looking, and a "9+ changes" rule tested on held-out matches gained
+  nothing (20 random splits: average -0.0004). Too few matches to tell a real effect from luck.
+- Decision: no change. Re-run when more cup rounds are in (January FA Cup, Copa del Rey, Coppa Italia rounds).

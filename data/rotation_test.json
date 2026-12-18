@@ -1,0 +1,258 @@
+{
+ "from": "2025-10-01",
+ "to": "2026-12-17",
+ "matches": {
+  "league": 3333,
+  "cup": 372,
+  "europe": 809
+ },
+ "bands": [
+  {
+   "k": "league",
+   "band": "0-2",
+   "n": 2631,
+   "scored_vs_exp": 1.025,
+   "conceded_vs_exp": 0.995
+  },
+  {
+   "k": "league",
+   "band": "3-4",
+   "n": 2757,
+   "scored_vs_exp": 1.009,
+   "conceded_vs_exp": 1.012
+  },
+  {
+   "k": "league",
+   "band": "5-6",
+   "n": 971,
+   "scored_vs_exp": 1.006,
+   "conceded_vs_exp": 1.033
+  },
+  {
+   "k": "league",
+   "band": "7-8",
+   "n": 152,
+   "scored_vs_exp": 0.996,
+   "conceded_vs_exp": 1.14
+  },
+  {
+   "k": "league",
+   "band": "9-11",
+   "n": 28,
+   "scored_vs_exp": 1.101,
+   "conceded_vs_exp": 1.075
+  },
+  {
+   "k": "europe",
+   "band": "0-2",
+   "n": 182,
+   "scored_vs_exp": 1.15,
+   "conceded_vs_exp": 1.017
+  },
+  {
+   "k": "europe",
+   "band": "3-4",
+   "n": 298,
+   "scored_vs_exp": 1.072,
+   "conceded_vs_exp": 0.973
+  },
+  {
+   "k": "europe",
+   "band": "5-6",
+   "n": 195,
+   "scored_vs_exp": 1.163,
+   "conceded_vs_exp": 1.025
+  },
+  {
+   "k": "europe",
+   "band": "7-8",
+   "n": 62,
+   "scored_vs_exp": 1.18,
+   "conceded_vs_exp": 0.974
+  },
+  {
+   "k": "europe",
+   "band": "9-11",
+   "n": 15,
+   "scored_vs_exp": 0.884,
+   "conceded_vs_exp": 0.972
+  },
+  {
+   "k": "cup",
+   "band": "0-2",
+   "n": 41,
+   "scored_vs_exp": 1.105,
+   "conceded_vs_exp": 0.996
+  },
+  {
+   "k": "cup",
+   "band": "3-4",
+   "n": 70,
+   "scored_vs_exp": 1.069,
+   "conceded_vs_exp": 0.986
+  },
+  {
+   "k": "cup",
+   "band": "5-6",
+   "n": 85,
+   "scored_vs_exp": 1.106,
+   "conceded_vs_exp": 1.001
+  },
+  {
+   "k": "cup",
+   "band": "7-8",
+   "n": 62,
+   "scored_vs_exp": 1.101,
+   "conceded_vs_exp": 1.005
+  },
+  {
+   "k": "cup",
+   "band": "9-11",
+   "n": 61,
+   "scored_vs_exp": 0.945,
+   "conceded_vs_exp": 1.093
+  }
+ ],
+ "effect": {
+  "all": {
+   "n_team_matches": 7048,
+   "attack_per_change": 0.0016,
+   "attack_se": 0.0028,
+   "defence_per_change": 0.0068,
+   "defence_se": 0.0028
+  },
+  "cup": {
+   "n_team_matches": 174,
+   "attack_per_change": -0.0005,
+   "attack_se": 0.0115,
+   "defence_per_change": 0.0045,
+   "defence_se": 0.011
+  },
+  "league": {
+   "n_team_matches": 6442,
+   "attack_per_change": 0.0014,
+   "attack_se": 0.003,
+   "defence_per_change": 0.0064,
+   "defence_se": 0.003
+  }
+ },
+ "cv": {
+  "cup_matches": 232,
+  "logloss_model": 0.8812,
+  "logloss_with_lineups": 0.881,
+  "gain": 0.0002,
+  "gain_se": 0.002
+ },
+ "examples": [
+  {
+   "team": "Sevilla",
+   "opp": "FC Cartagena",
+   "league": "esp.copa_del_rey",
+   "changes": 11,
+   "exp_for": 3.15,
+   "exp_against": 0.71,
+   "score": "1-1"
+  },
+  {
+   "team": "Elche",
+   "opp": "Atl\u00e9tico Pinatarense",
+   "league": "esp.copa_del_rey",
+   "changes": 11,
+   "exp_for": 2.81,
+   "exp_against": 0.79,
+   "score": "3-1"
+  },
+  {
+   "team": "Rayo Vallecano",
+   "opp": "Recreativo Huelva",
+   "league": "esp.copa_del_rey",
+   "changes": 11,
+   "exp_for": 2.98,
+   "exp_against": 0.73,
+   "score": "1-1"
+  },
+  {
+   "team": "Levante",
+   "opp": "CD Tarancon",
+   "league": "esp.copa_del_rey",
+   "changes": 11,
+   "exp_for": 3.0,
+   "exp_against": 0.68,
+   "score": "1-1"
+  },
+  {
+   "team": "Real Betis",
+   "opp": "CD Extremadura",
+   "league": "esp.copa_del_rey",
+   "changes": 11,
+   "exp_for": 3.73,
+   "exp_against": 0.58,
+   "score": "3-1"
+  },
+  {
+   "team": "Cremonese",
+   "opp": "Como",
+   "league": "ita.coppa_italia",
+   "changes": 11,
+   "exp_for": 0.53,
+   "exp_against": 2.62,
+   "score": "2-0"
+  },
+  {
+   "team": "Girona",
+   "opp": "Alav\u00e9s",
+   "league": "esp.copa_del_rey",
+   "changes": 11,
+   "exp_for": 1.25,
+   "exp_against": 1.51,
+   "score": "0-3"
+  },
+  {
+   "team": "West Ham United",
+   "opp": "Southampton",
+   "league": "eng.league_cup",
+   "changes": 11,
+   "exp_for": 1.1,
+   "exp_against": 2.04,
+   "score": "4-1"
+  },
+  {
+   "team": "Al Najma",
+   "opp": "Al Ittihad",
+   "league": "ksa.kings.cup",
+   "changes": 11,
+   "exp_for": 1.12,
+   "exp_against": 1.92,
+   "score": "0-3"
+  },
+  {
+   "team": "Racing Santander",
+   "opp": "Ribadesella",
+   "league": "esp.copa_del_rey",
+   "changes": 11,
+   "exp_for": 3.6,
+   "exp_against": 0.96,
+   "score": "2-0"
+  },
+  {
+   "team": "Valencia",
+   "opp": "Tavernes de la Valldigna",
+   "league": "esp.copa_del_rey",
+   "changes": 11,
+   "exp_for": 2.6,
+   "exp_against": 0.63,
+   "score": "6-0"
+  },
+  {
+   "team": "Elche",
+   "opp": "FC Cartagena",
+   "league": "esp.copa_del_rey",
+   "changes": 11,
+   "exp_for": 2.91,
+   "exp_against": 0.63,
+   "score": "3-3"
+  }
+ ],
+ "changes_cup_mean": 5.77,
+ "changes_league_mean": 3.03
+}
