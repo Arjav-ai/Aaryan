@@ -168,6 +168,16 @@ h1{font-family:var(--font-head);font-size:22px;letter-spacing:-.01em;margin:0}
 .luhead p,.lusum,.lusrc{margin:4px 0 0;font-size:13px;line-height:1.45;color:var(--muted)}
 .lusrc a{color:var(--accent);overflow-wrap:anywhere}
 .whybtn.lubtn{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.luprog{position:relative;height:44px;margin-top:10px;border-radius:999px;background:var(--accent-soft);overflow:hidden}
+.lufill{position:absolute;inset:0;background:var(--accent);transition:clip-path 1s linear}
+.luprog.fin .lufill{transition:clip-path .45s cubic-bezier(.2,.8,.2,1)}
+.lulab{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 16px;font:600 13px/1.2 Inter,system-ui,sans-serif;color:var(--accent);white-space:nowrap}
+.lulab span:first-child{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.lulab span+span{font-variant-numeric:tabular-nums;opacity:.85}
+.lufill .lulab{color:var(--on-accent)}
+html.vt-lu::view-transition-old(root),html.vt-lu::view-transition-new(root){animation:none}
+::view-transition-group(lumorph){animation-duration:.42s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+::view-transition-old(lumorph),::view-transition-new(lumorph){height:100%;width:100%;object-fit:fill}
 .badge.good{background:var(--good-soft);color:var(--good)}
 .etab{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;gap:4px 10px;font-size:13px;font-variant-numeric:tabular-nums;margin:8px 0}
 .etab .h{color:var(--muted);font-weight:600}
@@ -1240,17 +1250,21 @@ html.whyopen,html.whyopen body{overflow:hidden}
     if(old&&old.state==='loading')return;
     if(!window.claude||!window.claude.use){LU[key]={state:'error',msg:'The line-up check needs the Claude app or claude.ai: it asks Claude to search the web.'};render();return;}
     var ps=cur.d.players.filter(function(p){return p.game===m.id});
-    var ctl=new AbortController(); LU[key]={state:'loading',ctl:ctl,prev:old&&old.state==='done'?old:null}; render();
-    var fail=function(msg){var p=LU[key]&&LU[key].prev;LU[key]=p?Object.assign({},p,{err:msg}):{state:'error',msg:msg};render();};
+    var ctl=new AbortController(); LU[key]={state:'loading',ctl:ctl,prev:old&&old.state==='done'?old:null,t0:Date.now()}; render(); luTickStart();
+    var fail=function(msg){var p=LU[key]&&LU[key].prev;luVT(function(){LU[key]=p?Object.assign({},p,{err:msg}):{state:'error',msg:msg};render();});};
     var go=function(){
       if(!SMP){fail('The line-up check is not available here: it needs Claude to search the web from this page, which this device or account does not allow.');return;}
       if(!SMPWEB){fail('Claude cannot search the web from this page on this device or account, so it cannot look up the line-ups.');return;}
       SMP.json(luPrompt(m,ps),{webSearch:true,signal:ctl.signal,cache:{gcTime:600000,refresh:!!(old&&old.state==='done')}}).then(function(res){
         if(!res||typeof res!=='object'||!res.players){fail('Claude\'s answer did not include the line-ups. Try again in a minute.');return;}
-        LU[key]=luAdjust(m,res); try{luRecord(m,LU[key]);}catch(e){} render();
+        var nx=luAdjust(m,res); try{luRecord(m,nx);}catch(e){}
+        var lx=LU[key]; if(!lx||lx.state!=='loading'){LU[key]=nx;render();return;}
+        lx.fin=true; lx.p0=luP((Date.now()-lx.t0)/1000); render();
+        requestAnimationFrame(function(){requestAnimationFrame(function(){var b=document.querySelector('.luprog.fin .lufill');if(b)b.style.clipPath=luClip(1);});});
+        setTimeout(function(){if(LU[key]!==lx)return;luVT(function(){LU[key]=nx;render();});},950);
       },function(e){
         var c=e&&e.code;
-        if(c==='cancelled'){var p=LU[key]&&LU[key].prev;if(p)LU[key]=p;else delete LU[key];render();return;}
+        if(c==='cancelled'){var p=LU[key]&&LU[key].prev;luVT(function(){if(p)LU[key]=p;else delete LU[key];render();});return;}
         fail(c==='not_granted'||c==='sampling_disabled'||c==='capability_disabled'||c==='not_declared'?'The line-up check was not allowed, so nothing changed. It needs your permission to ask Claude.':
           c==='rate_limited'?'Claude is busy or your usage limit is reached. Try again later.':
           c==='invalid_json'?'Claude\'s answer could not be read. Try again.':
@@ -1261,11 +1275,40 @@ html.whyopen,html.whyopen body{overflow:hidden}
     if(SMP)ready(); else window.claude.use('sample').then(function(s){SMP=s||null;ready()},function(){SMP=null;go()});
   }
   function luCount(x,s){var n=0;for(var k in x.st)if(x.st[k]===s)n++;return n}
+  /* Button-to-progress: the line-up button stretches into a progress bar (view transition "lumorph"), fills while
+     Claude searches, completes on success, then shrinks back into the result card's button. Real progress is unknown,
+     so the fill eases towards 94% (about half at 25 s) and the label says what is usually happening at that point. */
+  var LUMORPH=' style="view-transition-name:lumorph"', luTimer=null;
+  function luP(t){return 0.03+0.91*(1-Math.exp(-t/35))}
+  function luStep(t){var fb=S.sport==='football';return t<4?'Starting the search':t<20?(fb?'Looking for the starting XIs':'Looking for who is starting'):t<45?'Reading team news and injury reports':t<90?'Still searching: some sources are slow':'Taking longer than usual'}
+  function luClip(p){return 'inset(0 '+(100-p*100).toFixed(2)+'% 0 0 round 999px)'}
+  function luBar(x){
+    var t=(Date.now()-x.t0)/1000, p=x.fin?(x.p0||luP(t)):luP(t), lab=x.fin?'\u2713 Line-ups found: updating the numbers':luStep(t), sec=x.fin?'':Math.floor(t)+'s';
+    var l='<div class="lulab"><span>'+esc(lab)+'</span><span>'+sec+'</span></div>';
+    return '<div class="luprog'+(x.fin?' fin':'')+'" data-t0="'+x.t0+'" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round((x.fin?1:p)*100)+'" aria-valuetext="'+esc(lab)+'"'+LUMORPH+'>'+l+'<div class="lufill" style="clip-path:'+luClip(p)+'">'+l+'</div></div>';
+  }
+  function luTick(){
+    var bars=document.querySelectorAll('.luprog[data-t0]:not(.fin)');
+    if(!bars.length){var any=false;for(var k in LU)if(LU[k]&&LU[k].state==='loading'&&!LU[k].fin)any=true;if(!any){clearInterval(luTimer);luTimer=null;}return;}
+    bars.forEach(function(b){
+      var t=(Date.now()-(+b.dataset.t0))/1000, p=luP(t), lab=luStep(t);
+      b.querySelector('.lufill').style.clipPath=luClip(p);
+      b.querySelectorAll('.lulab').forEach(function(l){l.firstChild.textContent=lab;l.lastChild.textContent=Math.floor(t)+'s'});
+      b.setAttribute('aria-valuenow',String(Math.round(p*100))); b.setAttribute('aria-valuetext',lab);
+    });
+  }
+  function luTickStart(){if(!luTimer)luTimer=setInterval(luTick,1000);}
+  function luVT(fn){
+    var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches, h=document.documentElement;
+    if(!document.startViewTransition||reduce){fn();return;}
+    h.classList.add('vt-lu'); var d=function(){h.classList.remove('vt-lu')};
+    try{document.startViewTransition(fn).finished.then(d,d);}catch(e){d();fn();}
+  }
   function luHTML(m){
     if(!luAvail())return '';
-    var x=LU[S.sport+'|'+m.id], fb=S.sport==='football', btn=function(lab,a,cls){return '<button type="button" class="whybtn'+(cls?' '+cls:'')+'" data-lu="'+a+'">'+lab+'</button>'};
+    var x=LU[S.sport+'|'+m.id], fb=S.sport==='football', btn=function(lab,a,cls){return '<button type="button" class="whybtn'+(cls?' '+cls:'')+'" data-lu="'+a+'"'+(a!=='stop'&&a!=='go2'?LUMORPH:'')+'>'+lab+'</button>'};
     if(!x)return '<div class="lucard"><div class="luhead"><div><strong>Line-up check</strong><p>Claude searches the web for '+(fb?'the starting XIs and team news':'who is starting and who is out')+', then the player chances'+(fb?'':' and game chances')+' are worked out again for this '+noun()+' only.</p></div>'+btn('Check line-ups','go','lubtn')+'</div></div>';
-    if(x.state==='loading')return '<div class="lucard" aria-live="polite"><div class="luhead"><div><strong>Checking line-ups\u2026</strong><p>Claude is searching the web. This usually takes 30 seconds to 2 minutes.</p></div>'+btn('Stop','stop')+'</div></div>';
+    if(x.state==='loading')return '<div class="lucard"><div class="luhead"><div><strong>'+(x.fin?'Line-ups found':'Checking line-ups\u2026')+'</strong><p>'+(x.fin?'Working out the chances again for this '+noun()+'.':'Claude is searching the web. Usually 30 seconds to 2 minutes; you can keep using the page.')+'</p></div>'+(x.fin?'':btn('Stop','stop'))+'</div>'+luBar(x)+'</div>';
     if(x.state==='error')return '<div class="lucard bad" role="status"><div class="luhead"><div><strong>Line-up check</strong><p>'+esc(x.msg)+'</p></div>'+btn('Try again','go','lubtn')+'</div></div>';
     var cats=fb?[['start','starting'],['bench','on the bench'],['out','not playing'],['unknown','not found']]:[['start','starting'],['play','playing'],['doubtful','doubtful'],['out','out'],['unknown','not found']];
     var tally=cats.map(function(c){var n=luCount(x,c[0]);return n?n+' '+c[1]:''}).filter(Boolean).join(' \u00b7 ');
@@ -1277,7 +1320,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
       (x.on?'<p class="lusum">'+(fb?'Player props: starters get more, substitutes less, and players not in the squad are removed. Match bets are unchanged.':'Player props: players who are out are removed and their minutes are shared among the rest of their team.')+' This prop rule is a sensible rule of thumb, not tested on past '+nouns()+' yet. The rest of the page is unchanged.</p>'+(fb?'':'<p class="lusum">'+esc(luGameTxt(m,x))+'</p>'):'')+
       (x.err?'<p class="lusum">'+esc(x.err)+'</p>':'')+
       (x.sources.length?'<p class="lusrc">Sources: '+x.sources.map(function(s){return '<a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+esc(s.title||s.url)+'</a>'}).join(' \u00b7 ')+'</p>':'')+
-      '<div class="wact">'+btn('Check again','go')+'</div></div>';
+      '<div class="wact">'+btn('Check again','go2')+'</div></div>';
   }
   function luBadge(r){
     if(!r.lu)return '';
@@ -2705,7 +2748,7 @@ html.whyopen,html.whyopen body{overflow:hidden}
     else if(t.dataset.lv==='track'){trackStart();}
     else if(t.dataset.mv){S.mview=t.dataset.mv;render();}
     else if(t.dataset.lu){var lm=cur.GAMES[S.match], lk=S.sport+'|'+S.match, lx=LU[lk]; if(!lm)return; var a=t.dataset.lu;
-      if(a==='go')luCheck(lm); else if(a==='stop'){if(lx&&lx.ctl)lx.ctl.abort();} else if(lx&&lx.state==='done'){lx.on=(a==='on');render();}}
+      if(a==='go'||a==='go2')luVT(function(){luCheck(lm);}); else if(a==='stop'){if(lx&&lx.ctl)lx.ctl.abort();} else if(lx&&lx.state==='done'){lx.on=(a==='on');render();}}
     else if(t.dataset.mt){S.mteam=t.dataset.mt;render();}
     else if(t.dataset.lg){S.lg=t.dataset.lg;render();}
     else if(t.id==='more'){S.shown+=PAGE;render();}

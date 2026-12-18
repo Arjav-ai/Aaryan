@@ -493,3 +493,12 @@ Question: when a big team rests most of its first team in a cup tie, should the 
   more draws. But that group was picked after looking, and a "9+ changes" rule tested on held-out matches gained
   nothing (20 random splits: average -0.0004). Too few matches to tell a real effect from luck.
 - Decision: no change. Re-run when more cup rounds are in (January FA Cup, Copa del Rey, Coppa Italia rounds).
+
+## Line-up check: button-to-progress transition (18 Dec 2026)
+
+Pressing "Check line-ups" stretches the button into a full-width progress bar (View Transition `lumorph`, only the
+button/bar moves; the page itself does not slide). While Claude searches, the bar fills towards 94%
+(`luP(t) = 0.03 + 0.91(1 - e^(-t/35))`: about a quarter at 10 s, half at 25 s; real progress is unknown) and the label
+says what usually happens at that point, with a seconds counter, updated once a second without redrawing the page.
+On success it completes to 100% with "Line-ups found", then shrinks into the result card's button; Stop or an error
+turns it back into a button. Reduced motion: no morph, the bar steps once a second. Test: `tests/e2e/luprogress.test.js` (22 checks).
