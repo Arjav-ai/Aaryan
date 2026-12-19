@@ -38,12 +38,12 @@ async function muOf(p, name) {
     await p.click('[data-tab=matches]'); await p.waitForTimeout(400);
     await p.locator(`.mrow[data-open="${g.id}"]`).click(); await p.waitForTimeout(600);
     await p.click('[data-pmk=shots]'); await p.waitForTimeout(300);
-    const card = p.locator('.lucard');
+    const card = p.locator('.lucard:not(.ltcard)');
     ok('football: match page shows the line-up card with the button', (await card.count()) === 1 && (await card.locator('[data-lu=go]').count()) === 1);
     const before = { A: await muOf(p, A.name), B: await muOf(p, B.name), X: await muOf(p, X.name), U: await muOf(p, U.name) };
     await card.locator('[data-lu=go]').click(); await p.waitForTimeout(80);
-    ok('football: shows "Checking line-ups" while Claude searches', (await p.locator('.lucard').innerText()).includes('Checking line-ups'));
-    await p.waitForSelector('.lucard.on', { timeout: 5000 });
+    ok('football: shows "Checking line-ups" while Claude searches', (await p.locator('.lucard:not(.ltcard)').innerText()).includes('Checking line-ups'));
+    await p.waitForSelector('.lucard.on:not(.ltcard)', { timeout: 5000 });
     const lu = await p.evaluate(() => window.__lu);
     ok('football: asks Claude with web search on', lu && lu.opts && lu.opts.webSearch === true);
     ok('football: prompt lists both teams and the players', lu.prompt.includes(A.name) && lu.prompt.includes(U.name) && lu.prompt.includes('"start"') && lu.prompt.includes('"bench"'));
@@ -56,7 +56,7 @@ async function muOf(p, name) {
     ok('football: player not found keeps his number', after.U === before.U, `${before.U} -> ${after.U}`);
     ok('football: badges say Starting / On the bench', (await p.locator(`.prow[data-player="${A.name.toLowerCase()}"] .badge.good`).first().innerText()) === 'Starting' &&
       (await p.locator(`.prow[data-player="${B.name.toLowerCase()}"] .badge.warn`).first().innerText()) === 'On the bench');
-    const ct = (await p.locator('.lucard').innerText()).replace(/\s+/g, ' ');
+    const ct = (await p.locator('.lucard:not(.ltcard)').innerText()).replace(/\s+/g, ' ');
     ok('football: card says official, counts, summary and caveat', ct.includes('Official line-ups') && ct.includes('1 starting') && ct.includes('1 on the bench') && ct.includes('1 not playing') && ct.includes('named their XIs') && ct.includes('not tested'), ct);
     ok('football: only https sources are linked', (await p.locator('.lusrc a').count()) === 1 && (await p.locator('.lusrc a').getAttribute('href')) === 'https://example.com/news');
     // the chance shown on a row matches the adjusted number (type a line, read the chance)
@@ -80,7 +80,7 @@ async function muOf(p, name) {
     await p.click('[data-tab=matches]'); await p.waitForTimeout(300);
     await p.locator(`.mrow[data-open="${g.id}"]`).click(); await p.waitForTimeout(500);
     await p.click('[data-pmk=shots]'); await p.waitForTimeout(300);
-    ok('football: going back to the match keeps the line-ups on', (await p.locator('.lucard.on').count()) === 1 && (await muOf(p, B.name)) === after.B);
+    ok('football: going back to the match keeps the line-ups on', (await p.locator('.lucard.on:not(.ltcard)').count()) === 1 && (await muOf(p, B.name)) === after.B);
     await p.click('[data-lu=off]'); await p.waitForTimeout(300);
     ok('football: "Show original numbers" restores them', (await muOf(p, A.name)) === before.A && (await muOf(p, X.name)) === before.X && (await p.locator('[data-lu=on]').count()) === 1);
     await p.click('[data-lu=on]'); await p.waitForTimeout(300);
@@ -110,7 +110,7 @@ async function muOf(p, name) {
     await p.click('[data-pmk=pts]'); await p.waitForTimeout(300);
     const away = D.players.find(x => x.game === g.id && !x.home && x.stats.pts);
     const bT = await muOf(p, T.name), bO = await muOf(p, OUT.name), bA = await muOf(p, away.name);
-    await p.click('[data-lu=go]'); await p.waitForSelector('.lucard.on', { timeout: 5000 });
+    await p.click('[data-lu=go]'); await p.waitForSelector('.lucard.on:not(.ltcard)', { timeout: 5000 });
     const aT = await muOf(p, T.name);
     const tm = D.players.filter(x => x.game === g.id && x.home);
     const kept = tm.filter(x => x !== OUT).reduce((s, x) => s + x.minutes, 0);
@@ -119,13 +119,13 @@ async function muOf(p, name) {
     ok('NBA: the player ruled out is removed', bO != null && (await muOf(p, OUT.name)) == null);
     ok('NBA: teammate gets his share of the minutes (capped at 40)', Math.abs(aT - exp) < 0.06 && aT > bT, `${bT} -> ${aT} (exp ${exp.toFixed(2)})`);
     ok('NBA: the other team is unchanged', bA != null && (await muOf(p, away.name)) === bA);
-    const ct = (await p.locator('.lucard').innerText()).replace(/\s+/g, ' ');
+    const ct = (await p.locator('.lucard:not(.ltcard)').innerText()).replace(/\s+/g, ' ');
     ok('NBA: card says predicted (not official) and 1 out', ct.includes('Not official yet') && ct.includes('1 out') && ct.includes('minutes are shared'), ct);
     // game bets move by the what-if effects: margin -3.0 + 0.4 = -2.6, total -2.0 + 0.2 = -1.8
-    const ct2 = (await p.locator('.lucard').innerText()).replace(/\s+/g, ' ');
+    const ct2 = (await p.locator('.lucard:not(.ltcard)').innerText()).replace(/\s+/g, ' ');
     ok('NBA: card explains the game-bet change', ct2.includes('Game bets: expected margin') && ct2.includes(OUT.name + ' out') && ct2.includes('3 for his team') && ct2.includes(T.name + ' playing'), ct2);
     await p.click('[data-mv=bets]'); await p.waitForTimeout(400);
-    ok('NBA: line-up card also shows on Game bets', (await p.locator('.lucard.on').count()) === 1);
+    ok('NBA: line-up card also shows on Game bets', (await p.locator('.lucard.on:not(.ltcard)').count()) === 1);
     const ml = async () => parseFloat(await p.locator('.mk[data-kind=ml] .opt[data-sel=home] .opct').innerText());
     const tot = async () => (await p.locator('.mk[data-kind=ptot] .opt[data-sel=over] .opct').innerText());
     const hAfter = await ml(), oAfter = await tot();
@@ -159,10 +159,10 @@ async function muOf(p, name) {
     await p.goto(URL); await p.waitForTimeout(800);
     await p.click('[data-sport=nba]'); await p.waitForTimeout(800);
     await p.click('[data-tab=matches]'); await p.waitForTimeout(400);
-    await p.locator('.mrow').first().click(); await p.waitForTimeout(500);
+    await p.locator('.mrow[data-open]').first().click(); await p.waitForTimeout(500);
     const muBefore = await p.locator('.mkts .prow .spred b').first().innerText();
     await p.click('[data-lu=go]'); await p.waitForTimeout(800);
-    const t = await p.locator('.lucard').innerText();
+    const t = await p.locator('.lucard:not(.ltcard)').innerText();
     ok(`${mode}: explains why the check cannot run`, /cannot search the web|needs the Claude app/.test(t), t);
     ok(`${mode}: numbers unchanged`, (await p.locator('.mkts .prow .spred b').first().innerText()) === muBefore);
     ok(`${mode}: no page errors`, errs.length === 0, errs.join(' | '));

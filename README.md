@@ -524,3 +524,20 @@ leaves the slip / Model / P/L / Live screen. The page follows the finger with a 
 threshold (110 px or 28% of the width); a quick flick (speed over the last 0.1 s) also counts. Ignored when there is
 nothing to go back to, on text boxes and sliders, and inside a sideways strip that is scrolled along (one already at
 its start lets the swipe through, as on iOS). Test: `tests/e2e/swipeback.test.js` (18 checks, real touch events).
+
+## Live scores switch (19 Dec 2026)
+
+Each match page now has a **Live scores** card under the line-up check, from 20 minutes before the start.
+
+- **It is off by default**, so it uses no Claude allowance until you flip the switch.
+- **Switching it on** turns the switch into a progress bar ("Asking Claude…", then "Starting the score tracker", then "Fetching the first scores"). The card then turns green and shows the live score, updating about every 2 minutes.
+- **Switching it off** saves a stop note (db doc `live/stop`). The scheduled tracker checks that note on every loop and ends within about 2 minutes.
+- **It also stops by itself** after 90 minutes, or once no games are in play.
+- **Get the score once** fetches a single update without leaving anything running.
+
+On a started game's page:
+
+- The fake "0 – 0" (a score saved before tip-off) is gone. The page now says "Live score not loaded yet", shows how long ago tip-off was, and says how old the last score is.
+- The "Got it" intro box no longer shows.
+
+Tests: `tests/e2e/livecard.test.js` and `tests/e2e/livegame.test.js`.
